@@ -47,6 +47,7 @@ public final class Client implements ClientModInitializer {
 	static final Helpers.NoInteract NO_INTERACT = new Helpers.NoInteract();
 	static final Helpers.NoMiningTrace NO_MINING_TRACE = new Helpers.NoMiningTrace();
 	static final Helpers.Portals PORTALS = new Helpers.Portals();
+	static final Helpers.Reach REACH = new Helpers.Reach();
 	static final Freecam FREECAM = new Freecam();
 	static final Render.PlayerEsp PLAYER_ESP = new Render.PlayerEsp();
 	static final Render.StorageEsp STORAGE_ESP = new Render.StorageEsp();
@@ -66,9 +67,9 @@ public final class Client implements ClientModInitializer {
 			new Combat.CrystalAura(), new Blasts.AnchorAura(), new Blasts.BedAura(), new Blasts.AutoCity(),
 			AUTO_WEAPON, CRITICALS, new Combat.KillAura(),
 			new Bows.BowAimbot(), new Bows.BowSpam(), new Bows.Quiver(), new Bows.ArrowDodge(),
-			new Helpers.AirPlace(), new Helpers.LiquidInteract(), new Helpers.GhostHand(), new Helpers.AntiAfk(),
+			new ElytraFly(), new Helpers.Fly(), new Helpers.AirPlace(), new Helpers.LiquidInteract(), new Helpers.GhostHand(), new Helpers.AntiAfk(),
 			new Helpers.AutoClicker(), new Helpers.AutoFish(), new Helpers.BreakDelay(), new Helpers.FastUse(),
-			new Helpers.Rotation(), FAKE_PLAYER, MIDDLE_CLICK, NAME_PROTECT, NO_INTERACT, NO_MINING_TRACE, PORTALS,
+			new Helpers.Rotation(), FAKE_PLAYER, MIDDLE_CLICK, NAME_PROTECT, NO_INTERACT, NO_MINING_TRACE, PORTALS, REACH,
 			PLAYER_ESP, STORAGE_ESP, TRACERS, NAME_TAGS, FREECAM, new Render.Fullbright(),
 			INFO, MODULE_LIST);
 

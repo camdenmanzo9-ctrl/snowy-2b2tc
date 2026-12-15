@@ -26,6 +26,18 @@ public final class Hooks {
 		return ready && s != null && Client.NAME_PROTECT.enabled() ? Client.NAME_PROTECT.hide(s) : s;
 	}
 
+	public static double hitRange(Player p, double normal) {
+		return reaching(p) ? Math.max(normal, Client.REACH.hits.get()) : normal;
+	}
+
+	public static double blockRange(Player p, double normal) {
+		return reaching(p) ? Math.max(normal, Client.REACH.blocks.get()) : normal;
+	}
+
+	private static boolean reaching(Player p) {
+		return ready && Client.REACH.enabled() && p == Minecraft.getInstance().player;
+	}
+
 	public static boolean mineThroughPlayers() {
 		return ready && Client.NO_MINING_TRACE.active();
 	}

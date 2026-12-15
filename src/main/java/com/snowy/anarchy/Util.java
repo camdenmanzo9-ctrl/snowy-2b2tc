@@ -168,6 +168,11 @@ public final class Util {
 		return false;
 	}
 
+	/** 3 blocks, unless Reach makes it longer. */
+	public static double hitRange() {
+		return Client.REACH.enabled() ? mc.player.entityInteractionRange() : Math.min(3, mc.player.entityInteractionRange());
+	}
+
 	/** True if no player, mob or crystal is in the way of a solid block. */
 	public static boolean free(BlockPos p) {
 		return mc.level.getEntities(null, new AABB(p)).stream().noneMatch(e -> e instanceof LivingEntity || e instanceof EndCrystal);
