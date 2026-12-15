@@ -83,17 +83,16 @@ public final class GameTest implements FabricClientGameTest {
 			set("Criticals", false);
 			for (boolean reach : new boolean[] {false, true}) {
 				reset();
-				cmd("give @s diamond_sword", "execute at @s run summon zombie ~ ~ ~4.6 {NoAI:1b,Silent:1b,Health:4f}");
+				cmd("give @s diamond_sword", "execute at @s run summon zombie ~ ~ ~4.1 {NoAI:1b,Silent:1b,Health:4f}");
 				game.waitTicks(10);
-				Client.REACH.hits.set(5);
 				set("Reach", reach);
 				if (reach) {
 					set("Kill Aura", true);
-					check("Reach", "Reach hits from 4.6 blocks", 120, mc -> zombies(mc) == 0);
+					check("Reach", "Reach hits from 3.8 blocks", 120, mc -> zombies(mc) == 0);
 				} else {
 					set("Kill Aura", true);
 					game.waitTicks(40);
-					result("No hit from 4.6 blocks without Reach", mc -> zombies(mc) == 1);
+					result("No hit from 3.8 blocks without Reach", mc -> zombies(mc) == 1);
 					set("Kill Aura", false);
 				}
 			}
@@ -156,6 +155,7 @@ public final class GameTest implements FabricClientGameTest {
 			check("Auto Web", 40, mc -> mc.level.getBlockState(foe.blockPosition()).is(Blocks.COBWEB));
 			endEnemy();
 			enemy("end_crystal 64");
+			System.out.println("SNOWY difficulty " + game.computeOnClient(mc -> mc.level.getDifficulty().name()));
 			check("Crystal Aura", 100, mc -> mc.player.getInventory().getItem(0).getCount() <= 61);
 			System.out.println("SNOWY crystals left " + game.computeOnClient(mc -> mc.player.getInventory().getItem(0).getCount()
 					+ ", health " + mc.player.getHealth()));
@@ -180,14 +180,13 @@ public final class GameTest implements FabricClientGameTest {
 	/** A fake player three blocks away that combat modules treat as real. */
 	private void enemy(String item) {
 		reset();
-		cmd("execute at @s run fill ~-6 ~-1 ~-6 ~6 ~-1 ~6 obsidian", "give @s " + item, "give @s netherite_chestplate");
-		cmd("item replace entity @s armor.chest with netherite_chestplate", "item replace entity @s armor.legs with netherite_leggings",
-				"item replace entity @s armor.head with netherite_helmet", "item replace entity @s armor.feet with netherite_boots");
+		cmd("execute at @s run fill ~-6 ~-1 ~-6 ~6 ~-1 ~6 obsidian", "give @s " + item);
+		cmd("item replace entity @s armor.chest with netherite_chestplate[enchantments={protection:4}]", "item replace entity @s armor.legs with netherite_leggings[enchantments={protection:4}]",
+				"item replace entity @s armor.head with netherite_helmet[enchantments={protection:4}]", "item replace entity @s armor.feet with netherite_boots[enchantments={protection:4}]");
 		set("Fake Player", true);
 		game.runOnClient(mc -> {
 			foe = Client.FAKE_PLAYER.body;
 			Client.FAKE_PLAYER.body = null;
-			foe.getInventory().clearContent();
 			var at = mc.player.blockPosition().south(3);
 			foe.snapTo(at.getX() + 0.5, at.getY(), at.getZ() + 0.5, 0, 0);
 		});

@@ -7,18 +7,23 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 final class Combat {
+	private static final EquipmentSlot[] ARMOR = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
+
 	private Combat() { }
 
 	static final class KillAura extends Module {
@@ -64,8 +69,8 @@ final class Combat {
 	}
 
 	static final class CrystalAura extends Module {
-		final Setting minDamage = slider("Min damage", 8, 1, 36, 1);
-		final Setting maxSelf = slider("Max self dmg", 8, 1, 36, 1);
+		final Setting minDamage = slider("Min damage", 6, 1, 36, 1);
+		final Setting maxSelf = slider("Max self dmg", 12, 1, 36, 1);
 		final Setting delay = slider("Place delay", 2, 0, 10, 1);
 		private int wait, lastHit = -1, lastHitAge;
 
@@ -127,6 +132,8 @@ final class Combat {
 				BlockPos above = p.above();
 				if (!mc.level.getBlockState(above).isAir() || !Util.canReachTop(p)) continue;
 				if (!mc.level.getEntities(null, new AABB(above).expandTowards(0, 1, 0)).isEmpty()) continue;
+				// Only where we could also reach the crystal to hit it.
+				if (Util.distance(new AABB(above).inflate(0.5, 0, 0.5).expandTowards(0, 1, 0)) > Util.hitRange() - 0.1) continue;
 				double d = score(target, Util.top(p));
 				if (d > bestDamage) {
 					best = p.immutable();
@@ -198,7 +205,7 @@ final class Combat {
 	}
 
 	/**
-	 * Explosion damage after armor. Ignores enchantments and resistance, so it guesses high.
+	 * Explosion damage after armor and Protection. Ignores potion effects.
 	 * Size is 12 for crystals and 10 for beds and anchors. "open" assumes nothing is in the way.
 	 */
 	static double damage(Player p, Vec3 at, double size, boolean open) {
@@ -212,7 +219,12 @@ final class Combat {
 		if (diff == Difficulty.HARD) d *= 1.5;
 		double armor = p.getArmorValue(), tough = p.getAttributeValue(Attributes.ARMOR_TOUGHNESS);
 		double cut = Math.max(armor * 0.2, Math.min(20, armor - d / (2 + tough / 4)));
-		return d * (1 - cut / 25);
+		int guard = 0;
+		for (EquipmentSlot e : ARMOR) {
+			ItemStack worn = p.getItemBySlot(e);
+			guard += Util.enchant(worn, Enchantments.PROTECTION) + 2 * Util.enchant(worn, Enchantments.BLAST_PROTECTION);
+		}
+		return d * (1 - cut / 25) * (1 - Math.min(20, guard) / 25.0);
 	}
 
 	private static double exposure(AABB b, Vec3 at) {

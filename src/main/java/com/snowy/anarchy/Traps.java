@@ -1,6 +1,7 @@
 package com.snowy.anarchy;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.function.Predicate;
 
@@ -57,12 +58,18 @@ final class Traps {
 			return p == null ? List.of() : List.of(p.blockPosition().above(up));
 		}
 
-		/** Walls and a roof. One extra roof block gives the middle one something to stick to. */
+		/**
+		 * Walls and a roof. The far side goes first, so the near wall doesn't hide it. One extra
+		 * roof block on the far side gives the middle one something to stick to.
+		 */
 		static List<BlockPos> cage(BlockPos feet) {
 			List<BlockPos> out = new ArrayList<>();
 			out.add(feet.above(2));
-			for (int up = 0; up < 2; up++) for (Direction d : Direction.Plane.HORIZONTAL) out.add(feet.relative(d).above(up));
-			if (Module.mc.level.getBlockState(feet.above(2)).canBeReplaced()) out.add(feet.relative(Direction.NORTH).above(2));
+			List<Direction> sides = new ArrayList<>();
+			Direction.Plane.HORIZONTAL.forEach(sides::add);
+			sides.sort(Comparator.comparingDouble(d -> -Util.top(feet.relative(d)).distanceTo(Module.mc.player.position())));
+			for (Direction d : sides) for (int up = 0; up < 2; up++) out.add(feet.relative(d).above(up));
+			if (Module.mc.level.getBlockState(feet.above(2)).canBeReplaced()) out.add(feet.relative(sides.getFirst()).above(2));
 			return out;
 		}
 

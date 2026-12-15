@@ -25,8 +25,8 @@ final class Blasts {
 	private Blasts() { }
 
 	private abstract static class Bomb extends Module {
-		final Setting minDamage = slider("Min damage", 8, 1, 36, 1);
-		final Setting maxSelf = slider("Max self dmg", 8, 1, 36, 1);
+		final Setting minDamage = slider("Min damage", 6, 1, 36, 1);
+		final Setting maxSelf = slider("Max self dmg", 12, 1, 36, 1);
 		final Setting delay = slider("Place delay", 4, 0, 20, 1);
 		int wait;
 
