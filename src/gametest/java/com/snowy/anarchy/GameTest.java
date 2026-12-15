@@ -16,8 +16,8 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 
 public final class GameTest implements FabricClientGameTest {
-	private final List<String> failed = new ArrayList<>();
-	private ClientGameTestContext game;
+	final List<String> failed = new ArrayList<>();
+	ClientGameTestContext game;
 	private TestSingleplayerContext world;
 
 	@Override
@@ -210,6 +210,7 @@ public final class GameTest implements FabricClientGameTest {
 			setting("Elytra Fly", "Mode", 1);
 			fly("Elytra Fly no rockets", 900, 500, 110);
 			reset();
+			new MoreTests(this).run();
 			cmd("kill @s");
 			game.waitTicks(10);
 			check("Auto Respawn", 60, mc -> mc.player != null && mc.player.isAlive() && mc.screen == null);
@@ -218,10 +219,10 @@ public final class GameTest implements FabricClientGameTest {
 		if (!failed.isEmpty()) throw new AssertionError("Failed: " + failed);
 	}
 
-	private static net.minecraft.world.entity.player.Player foe;
+	static net.minecraft.world.entity.player.Player foe;
 
 	/** A fake player three blocks away that combat modules treat as real. */
-	private void enemy(String item) {
+	void enemy(String item) {
 		reset();
 		cmd("execute at @s align xyz run tp @s ~0.5 ~ ~0.5 0 0");
 		cmd("execute at @s run fill ~-6 ~-1 ~-6 ~6 ~-1 ~6 obsidian", "give @s " + item);
@@ -238,7 +239,7 @@ public final class GameTest implements FabricClientGameTest {
 		game.waitTicks(5);
 	}
 
-	private void endEnemy() {
+	void endEnemy() {
 		for (Module m : Client.MODULES) set(m.name, false);
 		game.waitTicks(30);
 		game.runOnClient(mc -> mc.level.removeEntity(foe.getId(), net.minecraft.world.entity.Entity.RemovalReason.DISCARDED));
@@ -296,7 +297,7 @@ public final class GameTest implements FabricClientGameTest {
 		for (Module m : Client.MODULES) set(m.name, false);
 	}
 
-	private static Module find(String name) {
+	static Module find(String name) {
 		return Client.MODULES.stream().filter(m -> m.name.equals(name)).findFirst().orElseThrow();
 	}
 
@@ -309,7 +310,7 @@ public final class GameTest implements FabricClientGameTest {
 		game.waitTick();
 	}
 
-	private void say(String what) {
+	void say(String what) {
 		System.out.println("SNOWY SAY " + what + ": " + game.computeOnClient(mc -> mc.player.position() + " moving " + mc.player.getDeltaMovement()
 				+ " health " + mc.player.getHealth() + " fire " + mc.player.isOnFire() + " fall " + mc.player.fallDistance + " on " + Client.MODULES.stream().filter(Module::enabled).map(m -> m.name).toList()));
 	}
@@ -325,7 +326,7 @@ public final class GameTest implements FabricClientGameTest {
 		set("Elytra Fly", false);
 	}
 
-	private void reset() {
+	void reset() {
 		for (Module m : Client.MODULES) set(m.name, false);
 		cmd("gamemode survival @s", "clear @s", "effect give @s instant_health 1 20 true", "effect give @s saturation 1 20 true",
 				"kill @e[type=!player]", "execute at @s run fill ~-6 ~ ~-6 ~6 ~5 ~6 air");
@@ -336,30 +337,30 @@ public final class GameTest implements FabricClientGameTest {
 		game.waitTicks(25);
 	}
 
-	private void cmd(String... all) {
+	void cmd(String... all) {
 		for (String c : all) world.getServer().runCommand(c.startsWith("gamerule") || c.startsWith("time") || c.startsWith("kill @e")
 				? c : "execute as @p run " + c);
 		game.waitTicks(2);
 	}
 
-	private void set(String name, boolean on) {
+	void set(String name, boolean on) {
 		game.runOnClient(mc -> Client.MODULES.stream().filter(m -> m.name.equals(name)).findFirst().orElseThrow().setEnabled(on));
 	}
 
-	private void setting(String module, String name, double value) {
+	void setting(String module, String name, double value) {
 		game.runOnClient(mc -> Client.MODULES.stream().filter(m -> m.name.equals(module)).findFirst().orElseThrow()
 				.settings.stream().filter(s -> s.name.equals(name)).findFirst().orElseThrow().set(value));
 	}
 
-	private int food() {
+	int food() {
 		return game.computeOnClient(mc -> mc.player.getFoodData().getFoodLevel());
 	}
 
-	private void check(String name, int ticks, Predicate<Minecraft> test) {
+	void check(String name, int ticks, Predicate<Minecraft> test) {
 		check(name, name, ticks, test);
 	}
 
-	private void check(String name, String label, int ticks, Predicate<Minecraft> test) {
+	void check(String name, String label, int ticks, Predicate<Minecraft> test) {
 		set(name, true);
 		int t = 0;
 		while (t < ticks && !game.computeOnClient(test::test)) {
@@ -370,7 +371,7 @@ public final class GameTest implements FabricClientGameTest {
 		set(name, false);
 	}
 
-	private void result(String name, Predicate<Minecraft> test) {
+	void result(String name, Predicate<Minecraft> test) {
 		boolean ok = game.computeOnClient(test::test);
 		System.out.println("SNOWY " + (ok ? "PASS " : "FAIL ") + name);
 		if (!ok) failed.add(name);

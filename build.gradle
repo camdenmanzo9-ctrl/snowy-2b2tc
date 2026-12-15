@@ -29,3 +29,14 @@ fabricApi {
 		eula = true
 	}
 }
+
+loom {
+	runs {
+		typing {
+			inherit client
+			source sourceSets.gametest
+			property "snowy.typing", "true"
+			runDir "build/run/typing"
+		}
+	}
+}

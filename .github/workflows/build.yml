@@ -15,8 +15,22 @@ jobs:
           java-version: '25'
           distribution: 'microsoft'
           cache: 'gradle'
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri libglx-mesa0
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq xdotool xvfb libgl1-mesa-dri libglx-mesa0
       - run: chmod +x ./gradlew && xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew runClientGameTest --no-configuration-cache
+      - name: real typing
+        if: always()
+        run: |
+          cat > /tmp/type.sh <<'S'
+          ./gradlew runTyping --no-configuration-cache > /tmp/typing.log 2>&1 &
+          for i in $(seq 150); do grep -q "TYPING READY" /tmp/typing.log && break; sleep 1; done
+          sleep 3
+          W=$(xdotool search --onlyvisible --name Minecraft | head -1); echo "window $W"
+          xdotool windowfocus $W; sleep 1
+          for k in e l y t r a; do xdotool key $k; sleep 0.3; done
+          wait
+          S
+          timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" bash /tmp/type.sh || true
+          grep -E "SNOWY|error|Error|Exception|wrong" /tmp/typing.log | head -20
       - name: save screenshots
         if: always()
         run: |
