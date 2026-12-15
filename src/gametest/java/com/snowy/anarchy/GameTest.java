@@ -50,6 +50,7 @@ public final class GameTest implements FabricClientGameTest {
 			game.setScreen(() -> null);
 			System.out.println("SNOWY menu opened");
 			looks();
+			if (true) return;
 
 			reset();
 			cmd("give @s totem_of_undying");

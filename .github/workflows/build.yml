@@ -43,7 +43,7 @@ jobs:
       - name: save screenshots
         if: always()
         run: |
-          mkdir -p /tmp/shots && find build/run -name '*.png' -path '*screenshots*' -exec cp {} /tmp/shots/ \;
+          mkdir -p /tmp/shots && find . -name '*.png' -path '*screenshots*' -exec cp {} /tmp/shots/ \;
           ls -la /tmp/shots
           cd /tmp/shots && git init -q -b game-test-shots && git add -A
           git -c user.name=Claude -c user.email=noreply@anthropic.com commit -qm "Test screenshots"
