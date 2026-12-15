@@ -100,7 +100,7 @@ public final class ClickGui extends Screen {
 			boolean on = c == category && search.isEmpty();
 			if (on) Look.round(g, x + PAD, row, SIDE - 2 * PAD, 20, 5, Look.RAISED);
 			else if (in(mx, my, x + PAD, row, SIDE - 2 * PAD, 20)) Look.round(g, x + PAD, row, SIDE - 2 * PAD, 20, 5, Look.HOVER);
-			Look.text(g, Look.icon(c), x + 14, row + 6, on ? Look.ICE : Look.DIM, Look.Type.ICONS);
+			Look.text(g, Look.icon(c), x + 14, row + 8, on ? Look.ICE : Look.DIM, Look.Type.ICONS);
 			Look.text(g, title(c), x + 31, row + 6, on ? Look.WHITE : Look.TEXT, Look.Type.BOLD);
 			row += 23;
 		}
@@ -119,7 +119,7 @@ public final class ClickGui extends Screen {
 	private void modules(GuiGraphicsExtractor g, int x, int y, int mx, int my) {
 		int w = listWidth();
 		Look.round(g, x, y + PAD, w, 20, 5, Look.HOVER);
-		Look.text(g, Look.SEARCH, x + 6, y + PAD + 6, Look.DIM, Look.Type.ICONS);
+		Look.text(g, Look.SEARCH, x + 6, y + PAD + 8, Look.DIM, Look.Type.ICONS);
 		boolean blink = System.currentTimeMillis() / 500 % 2 == 0;
 		Look.text(g, search.isEmpty() ? "Type to search" : search, x + 22, y + PAD + 6, search.isEmpty() ? Look.DIM : Look.WHITE, Look.Type.TEXT);
 		if (!search.isEmpty() && blink) {

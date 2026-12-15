@@ -183,6 +183,7 @@ public final class GameTest implements FabricClientGameTest {
 					+ ", glowstone " + mc.player.getInventory().getItem(1).getCount() + ", health " + mc.player.getHealth()));
 			endEnemy();
 			reset();
+			game.waitTicks(200); // the anchor test can leave us burning
 			Vec3 ground = game.computeOnClient(mc -> mc.player.position());
 			set("Fly", true);
 			say("fly start");
@@ -266,6 +267,7 @@ public final class GameTest implements FabricClientGameTest {
 			game.takeScreenshot("hud_" + scale);
 			game.setScreen(ClickGui::new);
 			game.waitTicks(3);
+			click(scale, 40, 34 + 10);
 			click(scale, 150, 34 + 3 * 18 + 9);
 			game.waitTicks(10);
 			game.takeScreenshot("combat_" + scale);

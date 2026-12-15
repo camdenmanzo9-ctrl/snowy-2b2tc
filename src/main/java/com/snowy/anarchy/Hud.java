@@ -31,22 +31,22 @@ final class Hud {
 			double x = mc.player.getX(), y = mc.player.getY(), z = mc.player.getZ();
 			List<String[]> rows = new ArrayList<>();
 			List<Integer> colors = new ArrayList<>();
-			if (storage.on() && Client.STORAGE_ESP.enabled()) add(rows, colors, "Storage", String.valueOf(Client.STORAGE_ESP.found.size()), Look.WHITE);
+			add(rows, colors, "XYZ", String.format("%.0f  %.0f  %.0f", Math.floor(x), Math.floor(y), Math.floor(z)), Look.WHITE);
+			if (mc.level.dimension() == Level.NETHER) add(rows, colors, "Overworld", String.format("%.0f  %.0f", x * 8, z * 8), Look.TEXT);
+			else if (mc.level.dimension() == Level.OVERWORLD) add(rows, colors, "Nether", String.format("%.0f  %.0f", x / 8, z / 8), Look.TEXT);
 			if (totems.on()) {
 				int n = mc.player.getOffhandItem().is(Items.TOTEM_OF_UNDYING) ? 1 : 0;
 				for (int i = 0; i < 36; i++) if (mc.player.getInventory().getItem(i).is(Items.TOTEM_OF_UNDYING)) n++;
 				add(rows, colors, "Totems", String.valueOf(n), n == 0 ? Look.BAD : Look.WHITE);
 			}
-			if (mc.level.dimension() == Level.NETHER) add(rows, colors, "Overworld", String.format("%.0f  %.0f", x * 8, z * 8), Look.TEXT);
-			else if (mc.level.dimension() == Level.OVERWORLD) add(rows, colors, "Nether", String.format("%.0f  %.0f", x / 8, z / 8), Look.TEXT);
-			add(rows, colors, "XYZ", String.format("%.0f  %.0f  %.0f", Math.floor(x), Math.floor(y), Math.floor(z)), Look.WHITE);
+			if (storage.on() && Client.STORAGE_ESP.enabled()) add(rows, colors, "Storage", String.valueOf(Client.STORAGE_ESP.found.size()), Look.WHITE);
 
 			int left = 0, right = 0;
 			for (String[] r : rows) {
 				left = Math.max(left, Look.width(r[0], Look.Type.TEXT));
 				right = Math.max(right, Look.width(r[1], Look.Type.BOLD));
 			}
-			int h = rows.size() * 11 + 7, top = g.guiHeight() - h - 5;
+			int h = rows.size() * 11 + 7, top = 5; // the bottom left corner belongs to chat
 			Look.round(g, 5, top, left + right + 24, h, 5, Look.OVERLAY);
 			for (int i = 0; i < rows.size(); i++) {
 				Look.text(g, rows.get(i)[0], 12, top + 5 + i * 11, Look.DIM, Look.Type.TEXT);
