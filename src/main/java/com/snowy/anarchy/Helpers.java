@@ -326,4 +326,33 @@ final class Helpers {
 			super("Reach", Category.PLAYER, "Hit and build from 1 block further. Strong anti-cheats throw those hits out.");
 		}
 	}
+
+	static final class Fly extends Module {
+		final Setting speed = slider("Speed", 10, 2, 30, 1);
+		private int age;
+
+		Fly() {
+			super("Fly", Category.PLAYER, "Fly with no elytra. 2b2t pulls you back. Use Elytra Fly there.");
+		}
+
+		@Override
+		public void tick() {
+			double forward = 0, left = 0, up = 0;
+			if (mc.screen == null && !Client.FREECAM.active()) {
+				forward = (mc.options.keyUp.isDown() ? 1 : 0) - (mc.options.keyDown.isDown() ? 1 : 0);
+				left = (mc.options.keyLeft.isDown() ? 1 : 0) - (mc.options.keyRight.isDown() ? 1 : 0);
+				up = (mc.options.keyJump.isDown() ? 1 : 0) - (mc.options.keyShift.isDown() ? 1 : 0);
+			}
+			double r = Math.toRadians(mc.player.getYRot()), v = speed.get() / 20;
+			Vec3 flat = new Vec3(left * Math.cos(r) - forward * Math.sin(r), 0, left * Math.sin(r) + forward * Math.cos(r)).normalize().scale(v);
+			// Servers kick anyone who floats for 80 ticks, so it dips a tiny bit now and then.
+			double y = ++age % 40 == 0 ? -0.05 : up * v;
+			mc.player.setDeltaMovement(flat.x, y, flat.z);
+		}
+
+		@Override
+		protected void onDisable() {
+			mc.player.setDeltaMovement(Vec3.ZERO);
+		}
+	}
 }

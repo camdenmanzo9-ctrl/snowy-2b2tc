@@ -181,6 +181,27 @@ public final class GameTest implements FabricClientGameTest {
 					+ ", glowstone " + mc.player.getInventory().getItem(1).getCount() + ", health " + mc.player.getHealth()));
 			endEnemy();
 			reset();
+			Vec3 ground = game.computeOnClient(mc -> mc.player.position());
+			set("Fly", true);
+			game.getInput().holdKeyFor(o -> o.keyJump, 20);
+			game.getInput().holdKeyFor(o -> o.keyUp, 40);
+			game.waitTicks(120);
+			result("Fly goes up and forward and stays up", mc -> mc.player.getY() > ground.y + 8 && mc.player.position().distanceTo(ground) > 18);
+			set("No Fall", true);
+			setting("No Fall", "Mode", 0);
+			set("Fly", false);
+			game.waitTicks(60);
+			result("No damage after Fly with No Fall", mc -> mc.player.getHealth() >= 20);
+			reset();
+			String wings = "item replace entity @s armor.chest with elytra";
+			cmd(wings, "give @s firework_rocket 64");
+			setting("Elytra Fly", "Mode", 0);
+			setting("Elytra Fly", "Fly height", 80);
+			fly("Elytra Fly rockets from the ground", 500, 300, 60);
+			cmd(wings, "execute at @s run tp @s ~ 200 ~");
+			setting("Elytra Fly", "Mode", 1);
+			fly("Elytra Fly no rockets", 900, 500, 110);
+			reset();
 			cmd("kill @s");
 			game.waitTicks(10);
 			check("Auto Respawn", 60, mc -> mc.player != null && mc.player.isAlive() && mc.screen == null);
@@ -210,8 +231,21 @@ public final class GameTest implements FabricClientGameTest {
 	}
 
 	private void endEnemy() {
+		for (Module m : Client.MODULES) set(m.name, false);
+		game.waitTicks(30);
 		game.runOnClient(mc -> mc.level.removeEntity(foe.getId(), net.minecraft.world.entity.Entity.RemovalReason.DISCARDED));
 		game.waitTicks(2);
+	}
+
+	private void fly(String label, int ticks, double far, double lowest) {
+		Vec3 from = game.computeOnClient(mc -> mc.player.position());
+		set("Elytra Fly", true);
+		game.waitTicks(ticks);
+		System.out.println("SNOWY " + label + ": " + game.computeOnClient(mc -> "from " + from + " to " + mc.player.position()
+				+ ", speed " + Math.round(mc.player.getDeltaMovement().length() * 20) + ", rockets " + mc.player.getInventory().getItem(0).getCount()
+				+ ", elytra damage " + mc.player.getItemBySlot(EquipmentSlot.CHEST).getDamageValue()));
+		result(label, mc -> mc.player.isFallFlying() && mc.player.position().distanceTo(from) > far && mc.player.getY() > lowest);
+		set("Elytra Fly", false);
 	}
 
 	private void reset() {
