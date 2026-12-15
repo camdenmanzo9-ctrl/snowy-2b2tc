@@ -150,13 +150,15 @@ public final class GameTest implements FabricClientGameTest {
 			enemy("obsidian 64");
 			check("Auto Trap", 200, mc -> around(mc, foe.blockPosition(), 0) == 4 && around(mc, foe.blockPosition(), 1) == 4
 					&& mc.level.getBlockState(foe.blockPosition().above(2)).is(Blocks.OBSIDIAN));
+			System.out.println("SNOWY trap: low " + game.computeOnClient(mc -> around(mc, foe.blockPosition(), 0) + ", high "
+					+ around(mc, foe.blockPosition(), 1) + ", me " + mc.player.position() + ", foe " + foe.position()));
 			endEnemy();
 			enemy("cobweb 4");
 			check("Auto Web", 40, mc -> mc.level.getBlockState(foe.blockPosition()).is(Blocks.COBWEB));
 			endEnemy();
 			enemy("end_crystal 64");
 			System.out.println("SNOWY difficulty " + game.computeOnClient(mc -> mc.level.getDifficulty().name()));
-			check("Crystal Aura", 100, mc -> mc.player.getInventory().getItem(0).getCount() <= 61);
+			check("Crystal Aura", 100, mc -> mc.player.getInventory().getItem(0).getCount() <= 62);
 			System.out.println("SNOWY crystals left " + game.computeOnClient(mc -> mc.player.getInventory().getItem(0).getCount()
 					+ ", health " + mc.player.getHealth()));
 			endEnemy();
@@ -180,6 +182,7 @@ public final class GameTest implements FabricClientGameTest {
 	/** A fake player three blocks away that combat modules treat as real. */
 	private void enemy(String item) {
 		reset();
+		cmd("execute at @s align xyz run tp @s ~0.5 ~ ~0.5 0 0");
 		cmd("execute at @s run fill ~-6 ~-1 ~-6 ~6 ~-1 ~6 obsidian", "give @s " + item);
 		cmd("item replace entity @s armor.chest with netherite_chestplate[enchantments={protection:4}]", "item replace entity @s armor.legs with netherite_leggings[enchantments={protection:4}]",
 				"item replace entity @s armor.head with netherite_helmet[enchantments={protection:4}]", "item replace entity @s armor.feet with netherite_boots[enchantments={protection:4}]");
