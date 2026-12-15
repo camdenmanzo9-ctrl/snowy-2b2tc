@@ -35,6 +35,12 @@ public abstract class Module {
 		return s;
 	}
 
+	protected Setting choice(String name, String... choices) {
+		Setting s = new Setting(name, choices);
+		settings.add(s);
+		return s;
+	}
+
 	public final boolean enabled() {
 		return enabled;
 	}

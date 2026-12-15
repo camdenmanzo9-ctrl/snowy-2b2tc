@@ -38,6 +38,8 @@ public final class Client implements ClientModInitializer {
 
 	static final Set<String> FRIENDS = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
 
+	static final Combat.OffhandSwitch OFFHAND = new Combat.OffhandSwitch();
+	static final Freecam FREECAM = new Freecam();
 	static final Render.PlayerEsp PLAYER_ESP = new Render.PlayerEsp();
 	static final Render.StorageEsp STORAGE_ESP = new Render.StorageEsp();
 	static final Render.Tracers TRACERS = new Render.Tracers();
@@ -47,9 +49,10 @@ public final class Client implements ClientModInitializer {
 
 	/** Also the order they run in each tick: staying alive comes before fighting. */
 	static final List<Module> MODULES = List.of(
-			new Survival.AutoDisconnect(), new Survival.AutoTotem(), new Survival.NoFall(), new Survival.AutoEat(),
+			new Survival.AutoDisconnect(), new Survival.AutoTotem(), OFFHAND, new Survival.NoFall(), new Survival.AutoEat(),
+			new Gear.AutoArmor(), new Gear.AutoTool(), new Gear.AutoMend(),
 			new Combat.Surround(), new Combat.CrystalAura(), new Combat.KillAura(),
-			PLAYER_ESP, STORAGE_ESP, TRACERS, NAME_TAGS, new Render.Fullbright(),
+			PLAYER_ESP, STORAGE_ESP, TRACERS, NAME_TAGS, FREECAM, new Render.Fullbright(),
 			INFO, MODULE_LIST);
 
 	private static final Set<Integer> HELD = new HashSet<>();

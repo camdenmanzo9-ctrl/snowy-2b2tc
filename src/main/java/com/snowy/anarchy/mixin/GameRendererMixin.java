@@ -20,4 +20,9 @@ public abstract class GameRendererMixin {
 			@Local(name = "projectionMatrix") Matrix4f projection, @Local(name = "modelViewMatrix") Matrix4fc view) {
 		Hooks.camera(projection, view);
 	}
+
+	@Inject(method = "renderItemInHand", at = @At("HEAD"), cancellable = true)
+	private void snowy$hideHand(CallbackInfo ci) {
+		if (Hooks.freecam() != null) ci.cancel();
+	}
 }

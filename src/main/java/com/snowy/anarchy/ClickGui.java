@@ -48,7 +48,7 @@ public final class ClickGui extends Screen {
 				if (!OPEN.contains(m)) continue;
 				for (Setting s : m.settings) {
 					g.fill(x, y, x + W, y + ROW, 0xF00F1318);
-					if (!s.isSwitch()) {
+					if (!s.isSwitch() && !s.isChoice()) {
 						int fill = (int) Math.round((W - 4) * (s.get() - s.min) / (s.max - s.min));
 						g.fill(x + 4, y + ROW - 2, x + 4 + Math.max(0, fill - 4), y + ROW - 1, 0xFF5CB3E8);
 					}
@@ -102,8 +102,8 @@ public final class ClickGui extends Screen {
 				if (!OPEN.contains(m)) continue;
 				for (Setting s : m.settings) {
 					if (in(mx, my, x, y)) {
-						if (s.isSwitch()) {
-							s.set(s.on() ? 0 : 1);
+						if (s.isSwitch() || s.isChoice()) {
+							s.next();
 						} else {
 							sliding = s;
 							slideX = x;

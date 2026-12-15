@@ -68,7 +68,7 @@ final class Combat {
 		private int wait, lastHit = -1, lastHitAge;
 
 		CrystalAura() {
-			super("Crystal Aura", Category.COMBAT, "Crystals the closest player. Keep end crystals in your hotbar.");
+			super("Crystal Aura", Category.COMBAT, "Crystals the closest player. Keep crystals in your hotbar or offhand.");
 		}
 
 		@Override
@@ -114,8 +114,9 @@ final class Combat {
 
 		private void place(Player target) {
 			if (wait > 0) return;
-			int slot = Util.hotbar(s -> s.is(Items.END_CRYSTAL));
-			if (slot < 0) return;
+			boolean offhand = mc.player.getOffhandItem().is(Items.END_CRYSTAL);
+			int slot = offhand ? -1 : Util.hotbar(s -> s.is(Items.END_CRYSTAL));
+			if (slot < 0 && !offhand) return;
 			BlockPos me = mc.player.blockPosition(), best = null;
 			double bestDamage = 0;
 			for (BlockPos p : BlockPos.betweenClosed(me.offset(-4, -4, -4), me.offset(4, 2, 4))) {
@@ -164,6 +165,25 @@ final class Combat {
 				if (Util.clear(from, at)) open++;
 			}
 			return open / 36.0;
+		}
+	}
+
+	static final class OffhandSwitch extends Module {
+		final Setting item = choice("Item", "crystal", "gapple");
+		final Setting health = slider("Totem at health", 14, 1, 36, 1);
+
+		OffhandSwitch() {
+			super("Offhand Switch", Category.COMBAT, "Holds crystals or golden apples, and swaps to a totem when you're low.");
+		}
+
+		@Override
+		public void tick() {
+			if (Util.health(mc.player) > health.get()) {
+				boolean got = item.get() == 0 ? Util.toOffhand(Items.END_CRYSTAL)
+						: Util.toOffhand(Items.ENCHANTED_GOLDEN_APPLE) || Util.toOffhand(Items.GOLDEN_APPLE);
+				if (got) return;
+			}
+			Util.toOffhand(Items.TOTEM_OF_UNDYING);
 		}
 	}
 

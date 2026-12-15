@@ -5,9 +5,7 @@ import java.util.Set;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.common.ClientboundDisconnectPacket;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.food.FoodProperties;
-import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -26,13 +24,8 @@ final class Survival {
 
 		@Override
 		public void tick() {
-			if (mc.player.getOffhandItem().is(Items.TOTEM_OF_UNDYING)) return;
-			if (mc.player.containerMenu != mc.player.inventoryMenu || !mc.player.containerMenu.getCarried().isEmpty()) return;
-			int slot = Util.find(s -> s.is(Items.TOTEM_OF_UNDYING), 36);
-			if (slot < 0) return;
-			// Button 40 swaps the slot with the offhand. Hotbar slots are numbered 36-44 in the menu.
-			mc.gameMode.handleContainerInput(mc.player.inventoryMenu.containerId, slot < 9 ? slot + 36 : slot, 40,
-					ContainerInput.SWAP, mc.player);
+			// Offhand Switch does this job itself while it's on.
+			if (!Client.OFFHAND.enabled()) Util.toOffhand(Items.TOTEM_OF_UNDYING);
 		}
 	}
 
@@ -140,7 +133,7 @@ final class Survival {
 			boolean ready = mc.player.getXRot() > 89.5f;
 			Util.aim(mc.player.getYRot(), 90);
 			if (ready && eye.y - ground.getLocation().y <= reach) {
-				use(slot);
+				Util.use(slot);
 				placedAge = 0;
 			}
 		}
@@ -154,16 +147,9 @@ final class Survival {
 			}
 			Util.aim(mc.player.getYRot(), 90);
 			if (slot >= 0 && placedAge > 2 && (mc.player.isInWater() || mc.player.onGround())) {
-				use(slot);
+				Util.use(slot);
 				placedAge = -1;
 			}
-		}
-
-		private static void use(int slot) {
-			int old = mc.player.getInventory().getSelectedSlot();
-			mc.player.getInventory().setSelectedSlot(slot);
-			mc.gameMode.useItem(mc.player, InteractionHand.MAIN_HAND);
-			mc.player.getInventory().setSelectedSlot(old);
 		}
 
 		@Override

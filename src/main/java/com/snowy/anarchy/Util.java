@@ -5,10 +5,14 @@ import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
@@ -86,21 +90,65 @@ public final class Util {
 		return hit.getType() == HitResult.Type.BLOCK && hit.getBlockPos().equals(p) && hit.getDirection() == Direction.UP;
 	}
 
-	/** Turns to the top of the block first, then uses the item on it. Returns true once used. */
+	/** Turns to the top of the block first, then uses the item on it. Slot -1 is the offhand. Returns true once used. */
 	public static boolean placeOnTop(BlockPos p, int slot) {
 		HitResult hit = mc.player.pick(mc.player.blockInteractionRange(), 1, false);
 		if (hit instanceof BlockHitResult b && b.getType() == HitResult.Type.BLOCK
 				&& b.getBlockPos().equals(p) && b.getDirection() == Direction.UP) {
+			InteractionHand hand = slot < 0 ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
 			int old = mc.player.getInventory().getSelectedSlot();
-			mc.player.getInventory().setSelectedSlot(slot);
-			mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND, b);
-			mc.player.swing(InteractionHand.MAIN_HAND);
+			if (slot >= 0) mc.player.getInventory().setSelectedSlot(slot);
+			mc.gameMode.useItemOn(mc.player, hand, b);
+			mc.player.swing(hand);
 			mc.player.getInventory().setSelectedSlot(old);
 			claim();
 			return true;
 		}
 		aimAt(top(p));
 		return false;
+	}
+
+	/** Uses a hotbar item, then goes back to the old slot. */
+	public static void use(int slot) {
+		int old = mc.player.getInventory().getSelectedSlot();
+		mc.player.getInventory().setSelectedSlot(slot);
+		mc.gameMode.useItem(mc.player, InteractionHand.MAIN_HAND);
+		mc.player.getInventory().setSelectedSlot(old);
+	}
+
+	/** False while a chest is open or an item is on the cursor. */
+	public static boolean canClickInventory() {
+		return mc.player.containerMenu == mc.player.inventoryMenu && mc.player.containerMenu.getCarried().isEmpty();
+	}
+
+	public static void click(int menuSlot, int button, ContainerInput type) {
+		mc.gameMode.handleContainerInput(mc.player.inventoryMenu.containerId, menuSlot, button, type, mc.player);
+	}
+
+	/** In the menu, hotbar slots are numbered 36-44. */
+	public static int menuSlot(int slot) {
+		return slot < 9 ? slot + 36 : slot;
+	}
+
+	/** Swaps the item into the offhand. Returns false if you don't have one. */
+	public static boolean toOffhand(Item item) {
+		if (mc.player.getOffhandItem().is(item)) return true;
+		int slot = find(s -> s.is(item), 36);
+		if (slot < 0) return false;
+		if (canClickInventory()) click(menuSlot(slot), 40, ContainerInput.SWAP);
+		return true;
+	}
+
+	public static int enchant(ItemStack stack, ResourceKey<Enchantment> type) {
+		for (var e : stack.getEnchantments().entrySet()) {
+			if (e.getKey().is(type)) return e.getIntValue();
+		}
+		return 0;
+	}
+
+	/** True if a tool or armor piece is nearly broken. */
+	public static boolean nearlyBroken(ItemStack s) {
+		return s.isDamageableItem() && s.getMaxDamage() - s.getDamageValue() <= 10;
 	}
 
 	/** First hotbar slot with a matching item, or -1. */
