@@ -293,7 +293,9 @@ public final class GameTest implements FabricClientGameTest {
 			click(scale, 40, 34 + 46 + 10);
 			game.waitTicks(10);
 			game.takeScreenshot("render_" + scale);
-			game.setScreen(() -> null);
+			game.runOnClient(mc -> mc.screen.onClose());
+			game.waitTicks(10);
+			result("Menu closes after fading, scale " + scale, mc -> mc.screen == null);
 		}
 		for (Module m : Client.MODULES) set(m.name, false);
 	}

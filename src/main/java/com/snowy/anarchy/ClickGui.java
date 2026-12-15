@@ -39,6 +39,11 @@ public final class ClickGui extends Screen {
 	private Module binding;
 	private long last = System.nanoTime();
 	private double step;
+	/** Animation progress from 0 to 1: the window, the module list and the settings side. */
+	private double open, page, panel;
+	private boolean closing;
+	/** Where the sliding highlights are right now. */
+	private double navAt = category.ordinal(), pickAt = -1;
 
 	public ClickGui() {
 		super(Component.literal("Snowy 2b2t"));
@@ -77,7 +82,11 @@ public final class ClickGui extends Screen {
 
 	/** Moves smoothly between off (0) and on (1). */
 	private double ease(Object what, boolean on) {
-		double goal = on ? 1 : 0, now = slides.getOrDefault(what, goal);
+		return follow(what, on ? 1 : 0);
+	}
+
+	private double follow(Object what, double goal) {
+		double now = slides.getOrDefault(what, goal);
 		now += (goal - now) * step;
 		slides.put(what, now);
 		return now;
@@ -91,32 +100,49 @@ public final class ClickGui extends Screen {
 	public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
 		super.extractRenderState(g, mx, my, delta);
 		long now = System.nanoTime();
-		step = 1 - Math.exp(-(now - last) / 1e9 * 18);
+		double seconds = Math.min(0.1, (now - last) / 1e9);
+		step = 1 - Math.exp(-seconds * 16);
+		open += ((closing ? 0 : 1) - open) * (1 - Math.exp(-seconds * (closing ? 26 : 16)));
+		page += (1 - page) * step;
+		panel += (1 - panel) * step;
+		if (closing && open < 0.05) {
+			super.onClose();
+			return;
+		}
 		last = now;
 		scroll = Math.max(0, Math.min(maxScroll(), scroll));
 		shown += (scroll - shown) * step;
 
 		int x = left(), y = top();
-		g.fill(0, 0, width, height, 0x66000000);
+		Look.alpha = open;
+		g.pose().pushMatrix();
+		Look.fill(g, 0, 0, width, height, 0x66000000);
+		g.pose().translate(0, (float) ((1 - open) * 10));
 		Look.round(g, x - 0.5, y - 0.5, W + 1, H + 1, 8.5, Look.LINE);
 		Look.round(g, x, y, W, H, 8, Look.PANEL | 0xFF000000);
-		g.fill(x + SIDE, y, x + SIDE + 1, y + H, Look.LINE);
-		g.fill(x + W - SET, y, x + W - SET + 1, y + H, Look.LINE);
+		Look.fill(g, x + SIDE, y, x + SIDE + 1, y + H, Look.LINE);
+		Look.fill(g, x + W - SET, y, x + W - SET + 1, y + H, Look.LINE);
 		sidebar(g, x, y, mx, my);
 		modules(g, x + SIDE + 1 + PAD, y, mx, my);
+		Look.alpha = open * panel;
+		g.pose().translate((float) ((1 - panel) * 8), 0);
 		settings(g, x + W - SET + 12, y, mx, my);
+		g.pose().popMatrix();
+		Look.alpha = 1;
 	}
 
 	private void sidebar(GuiGraphicsExtractor g, int x, int y, int mx, int my) {
 		Look.text(g, Look.SNOWFLAKE, x + 14, y + 14, Look.ICE, Look.Type.ICONS);
 		Look.text(g, "Snowy", x + 31, y + 13, Look.WHITE, Look.Type.TITLE);
 		int row = y + LIST_TOP;
+		navAt += (category.ordinal() - navAt) * step;
+		Look.round(g, x + PAD, row + navAt * 23, SIDE - 2 * PAD, 20, 5, Look.fade(Look.RAISED, ease("nav pick", search.isEmpty())));
 		for (Module.Category c : Module.Category.values()) {
 			boolean on = c == category && search.isEmpty();
-			if (on) Look.round(g, x + PAD, row, SIDE - 2 * PAD, 20, 5, Look.RAISED);
-			else if (in(mx, my, x + PAD, row, SIDE - 2 * PAD, 20)) Look.round(g, x + PAD, row, SIDE - 2 * PAD, 20, 5, Look.HOVER);
-			Look.text(g, Look.icon(c), x + 14, row + 8, on ? Look.ICE : Look.DIM, Look.Type.ICONS);
-			Look.text(g, title(c), x + 31, row + 6, on ? Look.WHITE : Look.TEXT, Look.Type.BOLD);
+			double hover = ease("nav" + c, !on && in(mx, my, x + PAD, row, SIDE - 2 * PAD, 20)), lit = ease(c, on);
+			Look.round(g, x + PAD, row, SIDE - 2 * PAD, 20, 5, Look.fade(Look.HOVER, hover));
+			Look.text(g, Look.icon(c), x + 14, row + 8, Look.mix(Look.DIM, Look.ICE, lit), Look.Type.ICONS);
+			Look.text(g, title(c), x + 31, row + 6, Look.mix(Look.TEXT, Look.WHITE, lit), Look.Type.BOLD);
 			row += 23;
 		}
 		long on = Client.MODULES.stream().filter(Module::enabled).count();
@@ -139,7 +165,7 @@ public final class ClickGui extends Screen {
 		Look.text(g, search.isEmpty() ? "Type to search" : search, x + 22, y + PAD + 6, search.isEmpty() ? Look.DIM : Look.WHITE, Look.Type.TEXT);
 		if (!search.isEmpty() && blink) {
 			int end = x + 23 + Look.width(search, Look.Type.TEXT);
-			g.fill(end, y + PAD + 5, end + 1, y + PAD + 15, Look.ICE);
+			Look.fill(g, end, y + PAD + 5, end + 1, y + PAD + 15, Look.ICE);
 		}
 
 		List<Module> list = list();
@@ -147,16 +173,25 @@ public final class ClickGui extends Screen {
 		if (list.isEmpty()) Look.text(g, "No modules found", x + 8, from + 5, Look.DIM, Look.Type.TEXT);
 		boolean inside = my >= from && my < to;
 		g.enableScissor(x, from, x + w, to);
-		int row = from - (int) Math.round(shown);
+		int row = from - (int) Math.round(shown), index = 0, picked = list.indexOf(selected);
+		if (picked >= 0) {
+			pickAt = pickAt < 0 ? picked : pickAt + (picked - pickAt) * step;
+			Look.round(g, x, from - shown + pickAt * ROW, w, ROW - 1, 5, Look.RAISED);
+		}
 		for (Module m : list) {
 			if (row + ROW > from && row < to) {
 				double on = ease(m, m.enabled());
-				if (m == selected) Look.round(g, x, row, w, ROW - 1, 5, Look.RAISED);
-				else if (inside && in(mx, my, x, row, w, ROW)) Look.round(g, x, row, w, ROW - 1, 5, Look.HOVER);
-				Look.text(g, m.name, x + 8, row + 5, Look.mix(Look.TEXT, Look.WHITE, on), Look.Type.TEXT);
+				double hover = ease("row" + m.name, m != selected && inside && in(mx, my, x, row, w, ROW));
+				Look.round(g, x, row, w, ROW - 1, 5, Look.fade(Look.HOVER, hover));
+				// Rows come in one after another from the top.
+				double in = Math.max(0, Math.min(1, page * 1.6 - Math.max(0, index - shown / ROW) * 0.05));
+				Look.alpha = open * in;
+				Look.text(g, m.name, x + 8 + (int) Math.round((1 - in) * 8), row + 5, Look.mix(Look.TEXT, Look.WHITE, on), Look.Type.TEXT);
 				toggle(g, x + w - 26, row + 4, on);
+				Look.alpha = open;
 			}
 			row += ROW;
+			index++;
 		}
 		g.disableScissor();
 		if (maxScroll() > 0) {
@@ -200,14 +235,14 @@ public final class ClickGui extends Screen {
 				chip(g, s.text(), x + w, row, in(mx, my, x, row, w, 18), Look.ICE);
 			} else {
 				Look.right(g, s.text(), x + w, row + 4, Look.WHITE, Look.Type.BOLD);
-				double part = (s.get() - s.min) / (s.max - s.min);
+				double part = follow(s, (s.get() - s.min) / (s.max - s.min));
 				Look.round(g, x, row + 17, w, 3, 1.5, Look.TRACK);
 				Look.round(g, x, row + 17, 3 + (w - 3) * part, 3, 1.5, Look.ICE);
 				Look.round(g, x + (w - 7) * part, row + 15, 7, 7, 3.5, Look.WHITE);
 			}
 		}
 		int row = settingY(selected.settings.size());
-		g.fill(x, row - 4, x + w, row - 3, Look.LINE);
+		Look.fill(g, x, row - 4, x + w, row - 3, Look.LINE);
 		Look.text(g, "Key", x, row + 5, Look.TEXT, Look.Type.TEXT);
 		boolean waiting = binding == selected;
 		chip(g, waiting ? "Press a key" : keyName(selected.key), x + w, row + 1, in(mx, my, x, row, w, 18), waiting ? Look.ICE : Look.WHITE);
@@ -236,10 +271,12 @@ public final class ClickGui extends Screen {
 		int x = left(), y = top(), row = y + LIST_TOP;
 		for (Module.Category c : Module.Category.values()) {
 			if (in(mx, my, x + PAD, row, SIDE - 2 * PAD, 20)) {
+				if (c != category || !search.isEmpty()) page = 0;
 				category = c;
 				box.setValue("");
 				scroll = shown = 0;
-				selected = list().getFirst();
+				pickAt = -1;
+				select(list().getFirst());
 				return true;
 			}
 			row += 23;
@@ -249,7 +286,7 @@ public final class ClickGui extends Screen {
 			int index = (int) ((my - from + Math.round(shown)) / ROW);
 			List<Module> list = list();
 			if (index < list.size()) {
-				selected = list.get(index);
+				select(list.get(index));
 				if (e.button() == 0 && mx >= lx + w - 32) selected.setEnabled(!selected.enabled());
 			}
 			return true;
@@ -319,11 +356,23 @@ public final class ClickGui extends Screen {
 		return super.charTyped(e);
 	}
 
+	private void select(Module m) {
+		if (m != selected) panel = 0;
+		selected = m;
+	}
+
 	private void find(String what) {
 		search = what.strip();
 		scroll = shown = 0;
 		List<Module> list = list();
-		if (!list.isEmpty() && !list.contains(selected)) selected = list.getFirst();
+		pickAt = -1;
+		if (!list.isEmpty() && !list.contains(selected)) select(list.getFirst());
+	}
+
+	/** Fades out first. */
+	@Override
+	public void onClose() {
+		closing = true;
 	}
 
 	@Override

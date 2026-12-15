@@ -33,7 +33,14 @@ final class Look {
 	static final String SNOWFLAKE = "", SEARCH = "";
 	private static final String[] CATEGORY_ICONS = {"", "", "", ""};
 
+	/** Everything drawn gets multiplied by this, so the menu can fade as one piece. */
+	static double alpha = 1;
+
 	private Look() { }
+
+	static void fill(GuiGraphicsExtractor g, int x1, int y1, int x2, int y2, int color) {
+		g.fill(x1, y1, x2, y2, fade(color, alpha));
+	}
 
 	static String icon(Module.Category c) {
 		return CATEGORY_ICONS[c.ordinal()];
@@ -52,7 +59,9 @@ final class Look {
 	}
 
 	static void text(GuiGraphicsExtractor g, String s, int x, int y, int color, Type type) {
-		g.text(Minecraft.getInstance().font, styled(s, type), x, y, color, false);
+		int c = fade(color, alpha);
+		if (c >>> 24 < 8) return; // text this faint would draw solid
+		g.text(Minecraft.getInstance().font, styled(s, type), x, y, c, false);
 	}
 
 	static void right(GuiGraphicsExtractor g, String s, int x, int y, int color, Type type) {
@@ -93,7 +102,8 @@ final class Look {
 		int s = scale();
 		int x1 = (int) Math.round(x * s), y1 = (int) Math.round(y * s), x2 = (int) Math.round((x + w) * s), y2 = (int) Math.round((y + h) * s);
 		int r = (int) Math.round(Math.min(radius * s, Math.min(x2 - x1, y2 - y1) / 2.0));
-		if (x2 <= x1 || y2 <= y1) return;
+		color = fade(color, alpha);
+		if (x2 <= x1 || y2 <= y1 || color >>> 24 == 0) return;
 		g.pose().pushMatrix();
 		g.pose().scale(1f / s);
 		g.fill(x1, y1 + r, x2, y2 - r, color);
