@@ -132,7 +132,7 @@ final class MoreTests {
 		});
 		for (boolean on : new boolean[] {false, true}) part("Arrow Dodge", () -> {
 			t.set("Arrow Dodge", on);
-			t.cmd("execute at @s run summon arrow ~ ~1.3 ~18 {Motion:[0.0,0.2,-1.3]}");
+			t.cmd("execute at @s run summon arrow ~ ~1.3 ~14 {Motion:[0.0,0.18,-1.8]}");
 			t.game.waitTicks(40);
 			yes(on ? "Arrow Dodge" : "The test arrow hits without Arrow Dodge", mc -> on == mc.player.getHealth() >= 20);
 		});
@@ -227,27 +227,20 @@ final class MoreTests {
 			look(0, 10);
 			t.set("Auto Fish", true);
 			t.game.waitTicks(900);
-			System.out.println("SNOWY SAY auto fish rod damage " + t.game.computeOnClient(mc -> mc.player.getMainHandItem().getDamageValue()));
+			System.out.println("SNOWY SAY auto fish, hook " + t.game.computeOnClient(mc -> mc.player.fishing == null ? "none" : mc.player.fishing.position() + " in water " + mc.player.fishing.isInWater()) + ", rod damage " + t.game.computeOnClient(mc -> mc.player.getMainHandItem().getDamageValue()));
 			yes("Auto Fish", mc -> mc.player.getMainHandItem().getDamageValue() >= 1 && mc.player.fishing != null);
 		});
 		int[] dug = new int[2];
 		for (int i = 0; i < 2; i++) {
 			int n = i;
 			part("Break Delay", () -> {
-				t.cmd("give @s diamond_shovel[enchantments={efficiency:2}]", "execute at @s run fill ~ ~1 ~1 ~ ~1 ~30 dirt");
+				t.cmd("give @s diamond_shovel[enchantments={efficiency:2}]", "execute at @s run fill ~ ~ ~ ~ ~29 ~ dirt", "execute at @s run tp @s ~ ~30 ~");
 				t.setting("Break Delay", "Ticks", 0);
 				t.set("Break Delay", n == 1);
-				t.game.getInput().holdKey(o -> o.keyAttack);
-				for (int k = 0; k < 60; k++) {
-					t.game.waitTick();
-					t.game.runOnClient(mc -> mc.player.setXRot(0));
-				}
-				t.game.getInput().releaseKey(o -> o.keyAttack);
-				dug[n] = t.game.computeOnClient(mc -> {
-					int left = 0;
-					for (int z = 1; z <= 30; z++) if (is(mc, mc.player.blockPosition().offset(0, 1, z), Blocks.DIRT)) left++;
-					return 30 - left;
-				});
+				look(0, 90);
+				double y = t.game.computeOnClient(mc -> mc.player.getY());
+				hold(o -> o.keyAttack, 60);
+				dug[n] = (int) Math.round(y - t.game.computeOnClient(mc -> mc.player.getY()));
 			});
 		}
 		System.out.println("SNOWY SAY dug " + dug[0] + " normally, " + dug[1] + " with Break Delay");
@@ -262,6 +255,7 @@ final class MoreTests {
 				threw[n] = 64 - count(Items.EXPERIENCE_BOTTLE);
 			});
 		}
+		yes("Break Delay", mc -> dug[1] > dug[0]);
 		System.out.println("SNOWY SAY threw " + threw[0] + " normally, " + threw[1] + " with Fast Use");
 		yes("Fast Use", mc -> threw[1] > threw[0] * 1.5);
 		part("Rotation", () -> {
@@ -322,6 +316,7 @@ final class MoreTests {
 				t.game.waitTicks(15);
 			}
 			System.out.println("SNOWY SAY fly while hurt from " + y + " to " + t.game.computeOnClient(mc -> mc.player.getY()));
+			yes("Fly holds its height while you get hurt", mc -> mc.player.getY() > y - 1);
 		});
 		part("Bed Aura", () -> {
 			t.cmd("execute in the_nether run tp @s 0.5 101 0.5 0 0", "execute in the_nether run fill -8 100 -8 8 100 8 obsidian",

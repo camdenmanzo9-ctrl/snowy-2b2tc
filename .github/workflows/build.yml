@@ -17,21 +17,25 @@ jobs:
           cache: 'gradle'
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq x11-utils xdotool xvfb libgl1-mesa-dri libglx-mesa0
       - run: chmod +x ./gradlew; for i in 1 2 3 4; do ./gradlew gametestClasses --no-configuration-cache && break; sleep 45; done
-      - run: xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew runClientGameTest --no-configuration-cache
+      - run: xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew --no-daemon runClientGameTest --no-configuration-cache
       - name: real typing
         if: always()
         run: |
           cat > /tmp/type.sh <<'S'
-          ./gradlew runTyping --no-configuration-cache > /tmp/typing.log 2>&1 &
+          echo "display $DISPLAY"
+          ./gradlew --no-daemon runTyping --no-configuration-cache > /tmp/typing.log 2>&1 &
           for i in $(seq 150); do grep -q "TYPING READY" /tmp/typing.log && break; sleep 1; done
           sleep 3
-          xwininfo -root -tree | grep '"' | head -5
-          W=$(xwininfo -root -tree | grep -i '"Minecraft' | head -1 | awk '{print $1}'); echo "window $W"
-          xdotool windowfocus $W; sleep 1
-          for k in e l y t r a; do xdotool key $k; sleep 0.3; done
+          xwininfo -root -tree
+          W=$(xwininfo -root -children | grep -E "^ +0x" | grep -vE " 1x1\+| 10x10\+" | head -1 | awk '{print $1}'); echo "window $W"
+          for round in 1 2; do
+            xdotool windowfocus $W; sleep 1
+            for k in e l y t r a; do xdotool key $k; sleep 0.3; done
+            sleep 18
+          done
           wait
           S
-          timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" bash /tmp/type.sh || true
+          timeout 400 xvfb-run -a -s "-screen 0 1280x720x24" bash /tmp/type.sh || true
           grep SNOWY /tmp/typing.log || tail -30 /tmp/typing.log
       - name: save screenshots
         if: always()

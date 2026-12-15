@@ -9,6 +9,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import org.lwjgl.glfw.GLFW;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
@@ -27,6 +28,10 @@ public final class ClickGui extends Screen {
 	private static Module.Category category = Module.Category.COMBAT;
 	private static Module selected = SORTED.stream().filter(m -> m.category == category).findFirst().orElseThrow();
 
+	/** The game only sends typed letters to a real text box, so this one sits behind the search bar. */
+	private EditBox box;
+	/** Picking a letter as a key also types that letter. This drops it. */
+	private boolean skipLetter;
 	private final Map<Object, Double> slides = new HashMap<>();
 	private String search = "";
 	private double scroll, shown;
@@ -37,6 +42,16 @@ public final class ClickGui extends Screen {
 
 	public ClickGui() {
 		super(Component.literal("Snowy 2b2t"));
+	}
+
+	@Override
+	protected void init() {
+		box = new EditBox(font, left() + SIDE + 31, top() + PAD + 6, listWidth() - 28, 10, Component.literal("Search"));
+		box.setMaxLength(20);
+		box.setValue(search);
+		box.setResponder(this::find);
+		addWidget(box);
+		setFocused(box);
 	}
 
 	private int left() {
@@ -210,13 +225,19 @@ public final class ClickGui extends Screen {
 
 	@Override
 	public boolean mouseClicked(MouseButtonEvent e, boolean twice) {
+		boolean used = click(e) || super.mouseClicked(e, twice);
+		setFocused(box);
+		return used;
+	}
+
+	private boolean click(MouseButtonEvent e) {
 		double mx = e.x(), my = e.y();
 		binding = null;
 		int x = left(), y = top(), row = y + LIST_TOP;
 		for (Module.Category c : Module.Category.values()) {
 			if (in(mx, my, x + PAD, row, SIDE - 2 * PAD, 20)) {
 				category = c;
-				search = "";
+				box.setValue("");
 				scroll = shown = 0;
 				selected = list().getFirst();
 				return true;
@@ -249,7 +270,7 @@ public final class ClickGui extends Screen {
 			binding = selected;
 			return true;
 		}
-		return super.mouseClicked(e, twice);
+		return false;
 	}
 
 	private void slide(double mx) {
@@ -281,14 +302,12 @@ public final class ClickGui extends Screen {
 		if (binding != null) {
 			binding.key = e.key() == GLFW.GLFW_KEY_ESCAPE || e.key() == GLFW.GLFW_KEY_DELETE ? -1 : e.key();
 			binding = null;
+			skipLetter = true;
 			return true;
 		}
+		skipLetter = false;
 		if (e.key() == GLFW.GLFW_KEY_RIGHT_SHIFT) {
 			onClose();
-			return true;
-		}
-		if (e.key() == GLFW.GLFW_KEY_BACKSPACE && !search.isEmpty()) {
-			find(search.substring(0, search.length() - 1));
 			return true;
 		}
 		return super.keyPressed(e);
@@ -296,14 +315,12 @@ public final class ClickGui extends Screen {
 
 	@Override
 	public boolean charTyped(CharacterEvent e) {
-		String typed = e.codepointAsString();
-		if (binding != null || search.length() >= 20 || typed.isBlank() && search.isEmpty()) return false;
-		find(search + typed);
-		return true;
+		if (binding != null || skipLetter) return true;
+		return super.charTyped(e);
 	}
 
 	private void find(String what) {
-		search = what;
+		search = what.strip();
 		scroll = shown = 0;
 		List<Module> list = list();
 		if (!list.isEmpty() && !list.contains(selected)) selected = list.getFirst();

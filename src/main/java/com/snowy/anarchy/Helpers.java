@@ -3,6 +3,7 @@ package com.snowy.anarchy;
 import java.util.UUID;
 
 import com.mojang.authlib.GameProfile;
+import com.snowy.anarchy.mixin.FishingHookAccessor;
 import com.snowy.anarchy.mixin.GameModeAccessor;
 import com.snowy.anarchy.mixin.MinecraftAccessor;
 
@@ -151,7 +152,7 @@ final class Helpers {
 	}
 
 	static final class AutoFish extends Module {
-		private int inWater, wait;
+		private int dry, wait;
 
 		AutoFish() {
 			super("Auto Fish", Category.PLAYER, "Reels in and casts again. Hold the rod in your main hand.");
@@ -165,15 +166,15 @@ final class Helpers {
 				cast(40);
 				return;
 			}
-			inWater = hook.isInWater() ? inWater + 1 : 0;
-			// Once the bobber has settled, a sharp pull down means a bite.
-			if (inWater > 30 && hook.getDeltaMovement().y < -0.15) cast(20);
+			// Reels in on a bite, or if the bobber missed the water.
+			dry = hook.isInWater() ? 0 : dry + 1;
+			if (((FishingHookAccessor) hook).snowy$isBiting() || dry > 60) cast(20);
 		}
 
 		private void cast(int then) {
 			mc.gameMode.useItem(mc.player, InteractionHand.MAIN_HAND);
 			mc.player.swing(InteractionHand.MAIN_HAND);
-			inWater = 0;
+			dry = 0;
 			wait = then;
 		}
 	}
