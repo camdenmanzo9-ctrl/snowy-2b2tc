@@ -5,6 +5,7 @@ import java.util.Set;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.common.ClientboundDisconnectPacket;
+import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -171,16 +172,24 @@ final class Survival {
 	}
 
 	static final class NoFall extends Module {
+		final Setting mode = choice("Mode", "straight", "water");
 		private int placedAge = -1;
 
 		NoFall() {
-			super("No Fall", Category.PLAYER, "Lands you on water, then picks it up. Keep a water bucket in your hotbar.");
+			super("No Fall", Category.PLAYER, "No fall damage. Straight needs no items. Water uses a bucket, for strict anti-cheats.");
 		}
 
 		@Override
 		public void tick() {
 			if (placedAge >= 0) {
 				pickUp();
+				return;
+			}
+			if (mode.get() == 0) {
+				// Tells the server we're standing, so it never counts up the fall.
+				if (mc.player.fallDistance > 2 && !mc.player.isFallFlying()) {
+					mc.player.connection.send(new ServerboundMovePlayerPacket.StatusOnly(true, mc.player.horizontalCollision));
+				}
 				return;
 			}
 			double fall = -mc.player.getDeltaMovement().y;

@@ -105,10 +105,22 @@ public final class GameTest implements FabricClientGameTest {
 			check("Auto Eat", 120, mc -> mc.player.getFoodData().getFoodLevel() > hungry);
 			System.out.println("SNOWY food went from " + hungry + " to " + food());
 			reset();
+			setting("No Fall", "Mode", 0);
+			set("No Fall", true);
+			cmd("execute at @s run tp @s ~ ~25 ~");
+			game.waitTicks(90);
+			result("No Fall straight", mc -> mc.player.getHealth() >= 20 && mc.player.onGround());
+			set("No Fall", false);
+			reset();
+			cmd("execute at @s run tp @s ~ ~15 ~");
+			game.waitTicks(60);
+			result("Falling hurts without No Fall", mc -> mc.player.getHealth() < 20);
+			reset();
+			setting("No Fall", "Mode", 1);
 			cmd("give @s water_bucket", "execute at @s run tp @s ~ ~25 ~");
 			set("No Fall", true);
 			game.waitTicks(90);
-			result("No Fall", mc -> mc.player.getHealth() >= 20 && mc.player.onGround() && mc.player.getInventory().getItem(0).is(Items.WATER_BUCKET));
+			result("No Fall water", mc -> mc.player.getHealth() >= 20 && mc.player.onGround() && mc.player.getInventory().getItem(0).is(Items.WATER_BUCKET));
 			set("No Fall", false);
 			reset();
 			cmd("give @s experience_bottle 64", "item replace entity @s armor.chest with diamond_chestplate[damage=60,enchantments={mending:1}]");
@@ -221,6 +233,11 @@ public final class GameTest implements FabricClientGameTest {
 
 	private void set(String name, boolean on) {
 		game.runOnClient(mc -> Client.MODULES.stream().filter(m -> m.name.equals(name)).findFirst().orElseThrow().setEnabled(on));
+	}
+
+	private void setting(String module, String name, double value) {
+		game.runOnClient(mc -> Client.MODULES.stream().filter(m -> m.name.equals(module)).findFirst().orElseThrow()
+				.settings.stream().filter(s -> s.name.equals(name)).findFirst().orElseThrow().set(value));
 	}
 
 	private int food() {
