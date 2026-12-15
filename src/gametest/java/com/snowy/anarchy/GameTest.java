@@ -210,10 +210,11 @@ public final class GameTest implements FabricClientGameTest {
 			setting("Elytra Fly", "Mode", 1);
 			fly("Elytra Fly no rockets", 900, 500, 110);
 			reset();
-			new MoreTests(this).run();
 			cmd("kill @s");
 			game.waitTicks(10);
 			check("Auto Respawn", 60, mc -> mc.player != null && mc.player.isAlive() && mc.screen == null);
+			game.waitTicks(40);
+			new MoreTests(this).run();
 		}
 		System.out.println("SNOWY FAILED: " + failed);
 		if (!failed.isEmpty()) throw new AssertionError("Failed: " + failed);

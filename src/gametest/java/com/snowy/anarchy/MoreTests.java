@@ -28,6 +28,14 @@ final class MoreTests {
 
 	private void part(String name, Runnable r) {
 		try {
+			if (!t.game.computeOnClient(mc -> mc.player.isAlive())) {
+				System.out.println("SNOWY SAY dead before " + name);
+				t.game.runOnClient(mc -> {
+					mc.player.respawn();
+					mc.setScreen(null);
+				});
+				t.game.waitTicks(40);
+			}
 			t.reset();
 			t.cmd("execute at @s align xyz run tp @s ~0.5 ~ ~0.5 0 0", "execute at @s run fill ~-8 ~ ~-8 ~8 ~8 ~40 air",
 					"execute at @s run fill ~-8 ~-1 ~-8 ~8 ~-1 ~40 grass_block");
