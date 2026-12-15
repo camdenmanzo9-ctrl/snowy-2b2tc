@@ -40,6 +40,7 @@ final class MoreTests {
 			t.cmd("execute at @s align xyz run tp @s ~0.5 ~ ~0.5 0 0", "execute at @s run fill ~-8 ~ ~-8 ~8 ~8 ~40 air",
 					"execute at @s run fill ~-8 ~-1 ~-8 ~8 ~-1 ~40 grass_block");
 			t.game.waitTicks(10);
+			t.cmd("clear @s", "kill @e[type=item]");
 			r.run();
 		} catch (Throwable e) {
 			System.out.println("SNOWY FAIL " + name + " broke the test: " + e);

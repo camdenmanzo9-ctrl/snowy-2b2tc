@@ -6,6 +6,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 final class Bows {
@@ -110,13 +111,9 @@ final class Bows {
 			for (Entity e : mc.level.entitiesForRendering()) {
 				if (!(e instanceof AbstractArrow a) || a.getOwner() == mc.player) continue;
 				Vec3 v = a.position().subtract(new Vec3(a.xOld, a.yOld, a.zOld));
-				double v2 = v.dot(v);
-				if (v2 < 0.2) continue; // stuck in a block
-				Vec3 toMe = mc.player.getBoundingBox().getCenter().subtract(a.position());
-				double time = toMe.dot(v) / v2;
-				Vec3 miss = toMe.subtract(v.scale(time));
-				if (time <= 0 || time > 20 || miss.length() > 1.4) continue;
-				if (miss.x * miss.x + miss.z * miss.z < 0.01) miss = new Vec3(-v.z, 0, v.x);
+				if (v.lengthSqr() < 0.2) continue; // stuck in a block
+				Vec3 miss = nearMiss(a.position(), v);
+				if (miss == null) continue;
 				double r = Math.toRadians(mc.player.getYRot());
 				double left = miss.x * Math.cos(r) + miss.z * Math.sin(r), ahead = -miss.x * Math.sin(r) + miss.z * Math.cos(r);
 				if (Math.abs(left) >= Math.abs(ahead)) go = left > 0 ? mc.options.keyLeft : mc.options.keyRight;
@@ -126,6 +123,24 @@ final class Bows {
 			if (held != null && held != go) held.setDown(false);
 			held = go;
 			if (go != null) go.setDown(true);
+		}
+
+		/** Follows the arrow's curve. Returns which way to step if it would hit, or null if it's going to miss. */
+		private static Vec3 nearMiss(Vec3 at, Vec3 v) {
+			AABB body = mc.player.getBoundingBox().inflate(0.5);
+			for (int i = 0; i < 40; i++) {
+				Vec3 next = at.add(v);
+				if (body.contains(at) || body.clip(at, next).isPresent()) {
+					// Steps away from the side the arrow passes on, at a right angle to its path.
+					Vec3 side = new Vec3(-v.z, 0, v.x).normalize();
+					Vec3 toMe = mc.player.position().subtract(at);
+					return toMe.x * side.x + toMe.z * side.z < 0 ? side.scale(-1) : side;
+				}
+				if (!Util.clear(at, next)) return null;
+				at = next;
+				v = v.scale(0.99).add(0, -0.05, 0);
+			}
+			return null;
 		}
 
 		@Override
