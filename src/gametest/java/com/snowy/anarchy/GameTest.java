@@ -1,0 +1,197 @@
+package com.snowy.anarchy;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Predicate;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
+
+import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+
+public final class GameTest implements FabricClientGameTest {
+	private final List<String> failed = new ArrayList<>();
+	private ClientGameTestContext game;
+	private TestSingleplayerContext world;
+
+	@Override
+	public void runTest(ClientGameTestContext context) {
+		game = context;
+		try (TestSingleplayerContext w = context.worldBuilder().create()) {
+			world = w;
+			w.getClientLevel().waitForChunksRender();
+			cmd("gamerule advance_time false", "time set day", "kill @e[type=!player]");
+			reset();
+			System.out.println("SNOWY start at " + context.computeOnClient(mc -> mc.player.position().toString()));
+
+			for (Module m : Client.MODULES) {
+				if (m.name.equals("Auto Disconnect")) continue;
+				set(m.name, true);
+				game.waitTicks(4);
+				set(m.name, false);
+				game.waitTick();
+				System.out.println("SNOWY ran " + m.name);
+			}
+			for (Module m : Client.MODULES) if (!m.name.equals("Auto Disconnect")) set(m.name, true);
+			game.waitTicks(40);
+			for (Module m : Client.MODULES) set(m.name, false);
+			System.out.println("SNOWY ran all together");
+
+			game.setScreen(ClickGui::new);
+			game.waitTicks(5);
+			game.getInput().scroll(-3);
+			game.waitTicks(3);
+			game.setScreen(() -> null);
+			System.out.println("SNOWY menu opened");
+
+			reset();
+			cmd("give @s totem_of_undying");
+			check("Auto Totem", 20, mc -> mc.player.getOffhandItem().is(Items.TOTEM_OF_UNDYING));
+			reset();
+			cmd("give @s diamond_chestplate", "give @s iron_chestplate", "give @s diamond_helmet", "give @s iron_boots");
+			check("Auto Armor", 60, mc -> mc.player.getItemBySlot(EquipmentSlot.CHEST).is(Items.DIAMOND_CHESTPLATE)
+					&& mc.player.getItemBySlot(EquipmentSlot.HEAD).is(Items.DIAMOND_HELMET) && mc.player.getItemBySlot(EquipmentSlot.FEET).is(Items.IRON_BOOTS));
+			cmd("give @s elytra");
+			check("Chest Swap", 20, mc -> mc.player.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA));
+			reset();
+			cmd("give @s end_crystal 8");
+			check("Offhand Switch", 20, mc -> mc.player.getOffhandItem().is(Items.END_CRYSTAL));
+			reset();
+			cmd("give @s obsidian 64");
+			check("Surround", 60, mc -> around(mc, 0) == 4);
+			reset();
+			cmd("give @s obsidian 64");
+			check("Self Trap", 160, mc -> around(mc, 0) == 4 && around(mc, 1) == 4
+					&& mc.level.getBlockState(mc.player.blockPosition().above(2)).is(Blocks.OBSIDIAN));
+			reset();
+			cmd("give @s cobweb 4");
+			check("Self Web", 40, mc -> mc.level.getBlockState(mc.player.blockPosition()).is(Blocks.COBWEB));
+			reset();
+			cmd("give @s diamond_sword", "execute at @s run summon zombie ~ ~ ~2 {NoAI:1b,Silent:1b,Health:8f}");
+			game.waitTicks(10);
+			check("Kill Aura", 120, mc -> zombies(mc) == 0);
+			reset();
+			cmd("give @s diamond_sword", "execute at @s run summon zombie ~ ~ ~2 {NoAI:1b,Silent:1b,Health:20f}");
+			game.waitTicks(10);
+			set("Criticals", true);
+			check("Kill Aura", 160, mc -> zombies(mc) == 0);
+			set("Criticals", false);
+			reset();
+			cmd("give @s cooked_beef 8", "effect give @s hunger 5 200 true");
+			game.waitTicks(140);
+			cmd("effect clear @s");
+			game.waitTicks(5);
+			int hungry = food();
+			check("Auto Eat", 120, mc -> mc.player.getFoodData().getFoodLevel() > hungry);
+			System.out.println("SNOWY food went from " + hungry + " to " + food());
+			reset();
+			cmd("give @s water_bucket", "execute at @s run tp @s ~ ~25 ~");
+			set("No Fall", true);
+			game.waitTicks(90);
+			result("No Fall", mc -> mc.player.getHealth() >= 20 && mc.player.onGround() && mc.player.getInventory().getItem(0).is(Items.WATER_BUCKET));
+			set("No Fall", false);
+			reset();
+			cmd("give @s experience_bottle 64", "item replace entity @s armor.chest with diamond_chestplate[damage=60,enchantments={mending:1}]");
+			game.waitTicks(5);
+			check("Auto Mend", 300, mc -> mc.player.getItemBySlot(EquipmentSlot.CHEST).getDamageValue() < 30);
+			reset();
+			cmd("give @s stone 4", "give @s stone 4");
+			cmd("item replace entity @s container.0 with stone 5", "item replace entity @s container.20 with stone 40");
+			game.waitTicks(5);
+			check("Auto Replenish", 30, mc -> mc.player.getInventory().getItem(0).getCount() > 30);
+			reset();
+			cmd("execute at @s run setblock ~3 ~ ~ chest");
+			game.waitTicks(5);
+			check("Storage ESP", 40, mc -> Client.STORAGE_ESP.found.size() == 1);
+			Vec3 body = game.computeOnClient(mc -> mc.player.position());
+			set("Freecam", true);
+			game.getInput().holdKeyFor(o -> o.keyUp, 20);
+			result("Freecam moves camera", mc -> mc.gameRenderer.getMainCamera().position().distanceTo(body) > 8);
+			result("Freecam keeps body still", mc -> mc.player.position().distanceTo(body) < 0.1);
+			set("Freecam", false);
+			game.getInput().holdKeyFor(o -> o.keyUp, 10);
+			result("Walking works after Freecam", mc -> mc.player.position().distanceTo(body) > 0.5);
+			set("Fake Player", true);
+			for (String s : List.of("Player ESP", "Name Tags", "Tracers")) set(s, true);
+			game.waitTicks(20);
+			result("Fake Player", mc -> mc.level.players().size() == 2);
+			for (String s : List.of("Player ESP", "Name Tags", "Tracers", "Fake Player")) set(s, false);
+			game.waitTicks(3);
+			result("Fake Player removed", mc -> mc.level.players().size() == 1);
+			reset();
+			cmd("give @s dirt", "give @s diamond_pickaxe", "execute at @s run setblock ~ ~-1 ~ stone");
+			game.runOnClient(mc -> mc.player.setXRot(90));
+			set("Auto Tool", true);
+			game.getInput().holdKeyFor(o -> o.keyAttack, 6);
+			game.runOnClient(mc -> { });
+			result("Auto Tool switches back", mc -> mc.player.getInventory().getSelectedSlot() == 0);
+			set("Auto Tool", false);
+			cmd("kill @s");
+			game.waitTicks(10);
+			check("Auto Respawn", 60, mc -> mc.player != null && mc.player.isAlive() && mc.screen == null);
+		}
+		System.out.println("SNOWY FAILED: " + failed);
+		if (!failed.isEmpty()) throw new AssertionError("Failed: " + failed);
+	}
+
+	private void reset() {
+		for (Module m : Client.MODULES) set(m.name, false);
+		cmd("gamemode survival @s", "clear @s", "effect give @s instant_health 1 20 true", "effect give @s saturation 1 20 true",
+				"kill @e[type=!player]", "execute at @s run fill ~-6 ~ ~-6 ~6 ~5 ~6 air");
+		game.runOnClient(mc -> {
+			mc.player.getInventory().setSelectedSlot(0);
+			mc.player.setXRot(0);
+		});
+		game.waitTicks(25);
+	}
+
+	private void cmd(String... all) {
+		for (String c : all) world.getServer().runCommand(c.startsWith("gamerule") || c.startsWith("time") || c.startsWith("kill @e")
+				? c : "execute as @p run " + c);
+		game.waitTicks(2);
+	}
+
+	private void set(String name, boolean on) {
+		game.runOnClient(mc -> Client.MODULES.stream().filter(m -> m.name.equals(name)).findFirst().orElseThrow().setEnabled(on));
+	}
+
+	private int food() {
+		return game.computeOnClient(mc -> mc.player.getFoodData().getFoodLevel());
+	}
+
+	private void check(String name, int ticks, Predicate<Minecraft> test) {
+		set(name, true);
+		int t = 0;
+		while (t < ticks && !game.computeOnClient(test::test)) {
+			game.waitTick();
+			t++;
+		}
+		result(name + " (" + t + " ticks)", test);
+		set(name, false);
+	}
+
+	private void result(String name, Predicate<Minecraft> test) {
+		boolean ok = game.computeOnClient(test::test);
+		System.out.println("SNOWY " + (ok ? "PASS " : "FAIL ") + name);
+		if (!ok) failed.add(name);
+	}
+
+	private static int around(Minecraft mc, int up) {
+		int n = 0;
+		for (var d : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+			if (mc.level.getBlockState(mc.player.blockPosition().above(up).relative(d)).is(Blocks.OBSIDIAN)) n++;
+		}
+		return n;
+	}
+
+	private static int zombies(Minecraft mc) {
+		int n = 0;
+		for (var e : mc.level.entitiesForRendering()) if (e instanceof net.minecraft.world.entity.monster.Enemy && e.isAlive()) n++;
+		return n;
+	}
+}
