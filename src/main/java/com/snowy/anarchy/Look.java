@@ -1,0 +1,114 @@
+package com.snowy.anarchy;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FontDescription;
+import net.minecraft.network.chat.Style;
+import net.minecraft.resources.Identifier;
+
+/** Colors, fonts and shapes shared by the menu and everything drawn on screen. */
+final class Look {
+	static final int PANEL = 0xF50E1013, RAISED = 0xFF1B2027, HOVER = 0xFF161A20, LINE = 0xFF252A31, TRACK = 0xFF2B313A;
+	static final int WHITE = 0xFFFFFFFF, TEXT = 0xFFA9B2BC, DIM = 0xFF7C8793, ICE = 0xFF8FD3FF, GOOD = 0xFF7FE0AE, WARN = 0xFFFFC857,
+			BAD = 0xFFFF6B6B, OVERLAY = 0xC80E1013;
+
+	/** Each font has three sharpness levels, matched to the GUI scale. */
+	enum Type {
+		TEXT, BOLD, TITLE, ICONS;
+
+		private final Style[] styles = new Style[3];
+
+		Type() {
+			for (int i = 0; i < 3; i++) {
+				styles[i] = Style.EMPTY.withFont(new FontDescription.Resource(
+						Identifier.fromNamespaceAndPath("snowy2b2t", name().toLowerCase(java.util.Locale.ROOT) + "_" + (i + 2))));
+			}
+		}
+	}
+
+	static final String SNOWFLAKE = "", SEARCH = "";
+	private static final String[] CATEGORY_ICONS = {"", "", "", ""};
+
+	private Look() { }
+
+	static String icon(Module.Category c) {
+		return CATEGORY_ICONS[c.ordinal()];
+	}
+
+	private static int scale() {
+		return Math.max(1, (int) Minecraft.getInstance().getWindow().getGuiScale());
+	}
+
+	private static Component styled(String s, Type type) {
+		return Component.literal(s).withStyle(type.styles[Math.max(0, Math.min(2, scale() - 2))]);
+	}
+
+	static int width(String s, Type type) {
+		return Minecraft.getInstance().font.width(styled(s, type));
+	}
+
+	static void text(GuiGraphicsExtractor g, String s, int x, int y, int color, Type type) {
+		g.text(Minecraft.getInstance().font, styled(s, type), x, y, color, false);
+	}
+
+	static void right(GuiGraphicsExtractor g, String s, int x, int y, int color, Type type) {
+		text(g, s, x - width(s, type), y, color, type);
+	}
+
+	static List<String> wrap(String s, int max) {
+		List<String> lines = new ArrayList<>();
+		String line = "";
+		for (String word : s.split(" ")) {
+			String longer = line.isEmpty() ? word : line + " " + word;
+			if (!line.isEmpty() && width(longer, Type.TEXT) > max) {
+				lines.add(line);
+				line = word;
+			} else {
+				line = longer;
+			}
+		}
+		lines.add(line);
+		return lines;
+	}
+
+	static int fade(int color, double by) {
+		return (int) Math.round((color >>> 24) * Math.max(0, Math.min(1, by))) << 24 | color & 0xFFFFFF;
+	}
+
+	static int mix(int a, int b, double t) {
+		int out = 0;
+		for (int shift = 0; shift < 32; shift += 8) {
+			int x = a >>> shift & 255, y = b >>> shift & 255;
+			out |= (int) Math.round(x + (y - x) * t) << shift;
+		}
+		return out;
+	}
+
+	/** A smooth rounded box. Drawn in real screen pixels, so corners don't look blocky. */
+	static void round(GuiGraphicsExtractor g, double x, double y, double w, double h, double radius, int color) {
+		int s = scale();
+		int x1 = (int) Math.round(x * s), y1 = (int) Math.round(y * s), x2 = (int) Math.round((x + w) * s), y2 = (int) Math.round((y + h) * s);
+		int r = (int) Math.round(Math.min(radius * s, Math.min(x2 - x1, y2 - y1) / 2.0));
+		if (x2 <= x1 || y2 <= y1) return;
+		g.pose().pushMatrix();
+		g.pose().scale(1f / s);
+		g.fill(x1, y1 + r, x2, y2 - r, color);
+		for (int i = 0; i < r; i++) {
+			double up = r - i - 0.5, in = r - Math.sqrt(r * r - up * up);
+			int solid = (int) Math.ceil(in);
+			int edge = fade(color, solid - in);
+			for (int row : new int[] {y1 + i, y2 - 1 - i}) {
+				g.fill(x1 + solid, row, x2 - solid, row + 1, color);
+				if (solid > 0) {
+					g.fill(x1 + solid - 1, row, x1 + solid, row + 1, edge);
+					g.fill(x2 - solid, row, x2 - solid + 1, row + 1, edge);
+				}
+			}
+		}
+		g.pose().popMatrix();
+	}
+}

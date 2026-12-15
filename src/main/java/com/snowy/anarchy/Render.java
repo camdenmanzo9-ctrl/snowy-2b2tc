@@ -227,27 +227,29 @@ final class Render {
 		}
 
 		private void tag(GuiGraphicsExtractor g, Player p) {
-			String name = Util.name(p), hp = " " + Math.round(Util.health(p));
-			String rest = " " + Math.round(p.distanceTo(mc.player)) + "m";
+			String name = Util.name(p), hp = "  " + Math.round(Util.health(p));
+			String rest = "  " + Math.round(p.distanceTo(mc.player)) + "m";
 			PlayerInfo info = mc.getConnection() == null ? null : mc.getConnection().getPlayerInfo(p.getUUID());
-			if (ping.on() && info != null) rest += " " + info.getLatency() + "ms";
+			if (ping.on() && info != null) rest += "  " + info.getLatency() + "ms";
 
-			int a = mc.font.width(name), b = mc.font.width(hp), w = a + b + mc.font.width(rest), x = -w / 2;
+			int a = Look.width(name, Look.Type.BOLD), b = Look.width(hp, Look.Type.BOLD);
+			int w = a + b + Look.width(rest, Look.Type.TEXT), x = -w / 2;
 			float full = Mth.clamp(p.getHealth() / p.getMaxHealth(), 0, 1);
-			int hpColor = full > 0.6f ? 0xFF6EE7A8 : full > 0.3f ? 0xFFFFC857 : 0xFFFF5C5C;
-			g.fill(x - 3, -12, x + w + 3, 0, 0xB0101418);
-			g.fill(x - 3, -1, x - 3 + Math.round((w + 6) * full), 0, hpColor);
-			g.text(mc.font, name, x, -10, Client.FRIENDS.contains(name) ? FRIEND : 0xFFFFFFFF, true);
-			g.text(mc.font, hp, x + a, -10, hpColor, true);
-			g.text(mc.font, rest, x + a + b, -10, 0xFFA8B3C0, true);
+			int hpColor = full > 0.6f ? Look.GOOD : full > 0.3f ? Look.WARN : Look.BAD;
+			Look.round(g, x - 6, -17, w + 12, 17, 4, Look.OVERLAY);
+			Look.round(g, x - 2, -3, w + 4, 1.5, 0.75, Look.TRACK);
+			Look.round(g, x - 2, -3, (w + 4) * full, 1.5, 0.75, hpColor);
+			Look.text(g, name, x, -14, Client.FRIENDS.contains(name) ? Look.GOOD : Look.WHITE, Look.Type.BOLD);
+			Look.text(g, hp, x + a, -14, hpColor, Look.Type.BOLD);
+			Look.text(g, rest, x + a + b, -14, Look.TEXT, Look.Type.TEXT);
 
 			if (!gear.on()) return;
 			List<ItemStack> items = new ArrayList<>();
 			for (EquipmentSlot s : GEAR) if (!p.getItemBySlot(s).isEmpty()) items.add(p.getItemBySlot(s));
 			int ix = -items.size() * 8;
 			for (ItemStack s : items) {
-				g.item(s, ix, -30);
-				g.itemDecorations(mc.font, s, ix, -30);
+				g.item(s, ix, -35);
+				g.itemDecorations(mc.font, s, ix, -35);
 				ix += 16;
 			}
 		}

@@ -1,5 +1,8 @@
 package com.snowy.anarchy;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.world.item.Items;
@@ -26,19 +29,34 @@ final class Hud {
 
 		void draw(GuiGraphicsExtractor g) {
 			double x = mc.player.getX(), y = mc.player.getY(), z = mc.player.getZ();
-			int line = g.guiHeight() - 12;
-			g.text(mc.font, String.format("XYZ %.0f %.0f %.0f", Math.floor(x), Math.floor(y), Math.floor(z)), 4, line, 0xFFFFFFFF, true);
-			String other = mc.level.dimension() == Level.NETHER ? String.format("Overworld %.0f %.0f", x * 8, z * 8)
-					: mc.level.dimension() == Level.OVERWORLD ? String.format("Nether %.0f %.0f", x / 8, z / 8) : null;
-			if (other != null) g.text(mc.font, other, 4, line -= 10, 0xFFA8B3C0, true);
+			List<String[]> rows = new ArrayList<>();
+			List<Integer> colors = new ArrayList<>();
+			if (storage.on() && Client.STORAGE_ESP.enabled()) add(rows, colors, "Storage", String.valueOf(Client.STORAGE_ESP.found.size()), Look.WHITE);
 			if (totems.on()) {
 				int n = mc.player.getOffhandItem().is(Items.TOTEM_OF_UNDYING) ? 1 : 0;
 				for (int i = 0; i < 36; i++) if (mc.player.getInventory().getItem(i).is(Items.TOTEM_OF_UNDYING)) n++;
-				g.text(mc.font, "Totems " + n, 4, line -= 10, n == 0 ? 0xFFFF5C5C : 0xFFFFC857, true);
+				add(rows, colors, "Totems", String.valueOf(n), n == 0 ? Look.BAD : Look.WHITE);
 			}
-			if (storage.on() && Client.STORAGE_ESP.enabled()) {
-				g.text(mc.font, "Storage nearby " + Client.STORAGE_ESP.found.size(), 4, line - 10, 0xFFFFB84D, true);
+			if (mc.level.dimension() == Level.NETHER) add(rows, colors, "Overworld", String.format("%.0f  %.0f", x * 8, z * 8), Look.TEXT);
+			else if (mc.level.dimension() == Level.OVERWORLD) add(rows, colors, "Nether", String.format("%.0f  %.0f", x / 8, z / 8), Look.TEXT);
+			add(rows, colors, "XYZ", String.format("%.0f  %.0f  %.0f", Math.floor(x), Math.floor(y), Math.floor(z)), Look.WHITE);
+
+			int left = 0, right = 0;
+			for (String[] r : rows) {
+				left = Math.max(left, Look.width(r[0], Look.Type.TEXT));
+				right = Math.max(right, Look.width(r[1], Look.Type.BOLD));
 			}
+			int h = rows.size() * 11 + 7, top = g.guiHeight() - h - 5;
+			Look.round(g, 5, top, left + right + 24, h, 5, Look.OVERLAY);
+			for (int i = 0; i < rows.size(); i++) {
+				Look.text(g, rows.get(i)[0], 12, top + 5 + i * 11, Look.DIM, Look.Type.TEXT);
+				Look.text(g, rows.get(i)[1], 22 + left, top + 5 + i * 11, colors.get(i), Look.Type.BOLD);
+			}
+		}
+
+		private static void add(List<String[]> rows, List<Integer> colors, String name, String value, int color) {
+			rows.add(new String[] {name, value});
+			colors.add(color);
 		}
 	}
 
@@ -48,11 +66,14 @@ final class Hud {
 		}
 
 		void draw(GuiGraphicsExtractor g) {
-			int y = 4;
+			int y = 5;
 			for (Module m : Client.MODULES) {
 				if (!m.enabled() || m.category == Category.HUD) continue;
-				g.text(mc.font, m.name, g.guiWidth() - mc.font.width(m.name) - 4, y, 0xFFBFE3FF, true);
-				y += 10;
+				int w = Look.width(m.name, Look.Type.TEXT) + 10;
+				g.fill(g.guiWidth() - w - 2, y, g.guiWidth() - 2, y + 12, Look.OVERLAY);
+				g.fill(g.guiWidth() - 2, y, g.guiWidth(), y + 12, Look.ICE);
+				Look.text(g, m.name, g.guiWidth() - w + 3, y + 2, Look.WHITE, Look.Type.TEXT);
+				y += 12;
 			}
 		}
 	}

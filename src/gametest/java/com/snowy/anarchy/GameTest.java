@@ -6,6 +6,7 @@ import java.util.function.Predicate;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
@@ -48,6 +49,7 @@ public final class GameTest implements FabricClientGameTest {
 			game.waitTicks(3);
 			game.setScreen(() -> null);
 			System.out.println("SNOWY menu opened");
+			looks();
 
 			reset();
 			cmd("give @s totem_of_undying");
@@ -240,6 +242,69 @@ public final class GameTest implements FabricClientGameTest {
 		game.waitTicks(30);
 		game.runOnClient(mc -> mc.level.removeEntity(foe.getId(), net.minecraft.world.entity.Entity.RemovalReason.DISCARDED));
 		game.waitTicks(2);
+	}
+
+	private void looks() {
+		reset();
+		cmd("item replace entity @s armor.chest with netherite_chestplate", "item replace entity @s armor.legs with netherite_leggings",
+				"item replace entity @s armor.head with netherite_helmet", "item replace entity @s armor.feet with netherite_boots",
+				"give @s netherite_sword", "give @s totem_of_undying 1", "execute at @s run setblock ~4 ~ ~6 chest");
+		set("Fake Player", true);
+		game.runOnClient(mc -> {
+			Player p = Client.FAKE_PLAYER.body;
+			p.snapTo(mc.player.getX() + 1, mc.player.getY(), mc.player.getZ() + 5, 180, 0);
+			mc.player.setYRot(0);
+		});
+		for (String s : List.of("Player ESP", "Name Tags", "Storage ESP", "Auto Totem", "Coordinates", "Module List", "Kill Aura", "Criticals")) set(s, true);
+		for (int scale : new int[] {3, 2, 4}) {
+			game.getInput().resizeWindow(1920, 1080);
+			game.runOnClient(mc -> {
+				mc.options.guiScale().set(scale);
+				mc.resizeGui();
+			});
+			game.waitTicks(25);
+			game.takeScreenshot("hud_" + scale);
+			game.setScreen(ClickGui::new);
+			game.waitTicks(3);
+			click(scale, 150, 34 + 3 * 18 + 9);
+			game.waitTicks(10);
+			game.takeScreenshot("combat_" + scale);
+			result("Clicking a name only selects it, scale " + scale, mc -> !find("Auto Trap").enabled() && !find("Bow Aimbot").enabled() && !find("Auto City").enabled());
+			click(scale, 94 + 1 + 8 + 440 - 94 - 152 - 17 - 12, 34 + 9);
+			result("Switch turns Anchor Aura on, scale " + scale, mc -> find("Anchor Aura").enabled());
+			click(scale, 94 + 1 + 8 + 440 - 94 - 152 - 17 - 12, 34 + 9);
+			result("Switch turns Anchor Aura off, scale " + scale, mc -> !find("Anchor Aura").enabled());
+			click(scale, 40, 34 + 23 + 10);
+			game.waitTicks(10);
+			game.getInput().scroll(-1);
+			game.waitTicks(10);
+			game.takeScreenshot("player_" + scale);
+			game.getInput().typeChars("elytra");
+			game.waitTicks(10);
+			game.takeScreenshot("search_" + scale);
+			double before = find("Elytra Fly").settings.get(1).get();
+			click(scale, 440 - 152 + 12 + 100, 32 + 30 + 8 + 18 + 18);
+			game.waitTicks(3);
+			result("Slider moves, scale " + scale, mc -> find("Elytra Fly").settings.get(1).get() != before || scale != 3);
+			click(scale, 40, 34 + 46 + 10);
+			game.waitTicks(10);
+			game.takeScreenshot("render_" + scale);
+			game.setScreen(() -> null);
+		}
+		for (Module m : Client.MODULES) set(m.name, false);
+	}
+
+	private static Module find(String name) {
+		return Client.MODULES.stream().filter(m -> m.name.equals(name)).findFirst().orElseThrow();
+	}
+
+	/** Clicks a spot measured from the menu window's corner. */
+	private void click(int scale, double x, double y) {
+		double[] at = game.computeOnClient(mc -> new double[] {(mc.getWindow().getGuiScaledWidth() - 440) / 2 + x, (mc.getWindow().getGuiScaledHeight() - 244) / 2 + y});
+		game.getInput().setCursorPos(at[0] * scale, at[1] * scale);
+		game.waitTick();
+		game.getInput().pressMouse(0);
+		game.waitTick();
 	}
 
 	private void say(String what) {

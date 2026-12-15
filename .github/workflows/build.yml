@@ -1,5 +1,9 @@
 name: game-test
-on: [push]
+on:
+  push:
+    branches: [game-test]
+permissions:
+  contents: write
 jobs:
   test:
     runs-on: ubuntu-24.04
@@ -13,3 +17,11 @@ jobs:
           cache: 'gradle'
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri libglx-mesa0
       - run: chmod +x ./gradlew && xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew runClientGameTest --no-configuration-cache
+      - name: save screenshots
+        if: always()
+        run: |
+          mkdir -p /tmp/shots && find build/run -name '*.png' -path '*screenshots*' -exec cp {} /tmp/shots/ \;
+          ls -la /tmp/shots
+          cd /tmp/shots && git init -q -b game-test-shots && git add -A
+          git -c user.name=Claude -c user.email=noreply@anthropic.com commit -qm "Test screenshots"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" game-test-shots

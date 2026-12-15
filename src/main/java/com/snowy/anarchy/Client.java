@@ -152,14 +152,9 @@ public final class Client implements ClientModInitializer {
 			mods.add(m.name, o);
 		}
 		root.add("modules", mods);
-		JsonArray friends = new JsonArray(), menu = new JsonArray();
+		JsonArray friends = new JsonArray();
 		FRIENDS.forEach(friends::add);
-		for (int[] p : ClickGui.POS) {
-			menu.add(p[0]);
-			menu.add(p[1]);
-		}
 		root.add("friends", friends);
-		root.add("menu", menu);
 		try {
 			Files.writeString(FILE, new GsonBuilder().setPrettyPrinting().create().toJson(root));
 		} catch (IOException e) {
@@ -183,11 +178,6 @@ public final class Client implements ClientModInitializer {
 				}
 			}
 			for (JsonElement e : root.getAsJsonArray("friends")) FRIENDS.add(e.getAsString());
-			JsonArray menu = root.getAsJsonArray("menu");
-			for (int i = 0; i < ClickGui.POS.length; i++) {
-				ClickGui.POS[i][0] = menu.get(i * 2).getAsInt();
-				ClickGui.POS[i][1] = menu.get(i * 2 + 1).getAsInt();
-			}
 		} catch (IOException | RuntimeException e) {
 			LOG.warn("Couldn't read settings, using defaults", e);
 		}
