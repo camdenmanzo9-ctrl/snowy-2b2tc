@@ -1,5 +1,10 @@
 name: build
-on: [push, workflow_dispatch]
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -15,3 +20,9 @@ jobs:
         with:
           name: snowy-2b2t
           path: build/libs/
+      - name: save the jar to the "jar" branch
+        run: |
+          mkdir /tmp/jar && cp build/libs/*.jar /tmp/jar/ && rm -f /tmp/jar/*-sources.jar
+          cd /tmp/jar && git init -q -b jar && git add -A
+          git -c user.name=Claude -c user.email=noreply@anthropic.com commit -qm "Newest jar"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" jar
