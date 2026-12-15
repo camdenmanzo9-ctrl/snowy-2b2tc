@@ -1,19 +1,26 @@
 package com.snowy.anarchy;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Predicate;
 
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -25,12 +32,23 @@ import net.minecraft.world.phys.Vec3;
  */
 public final class Util {
 	private static final Minecraft mc = Minecraft.getInstance();
+	private static final List<KeyMapping> TAPPED = new ArrayList<>();
 	private static boolean aimed;
+	/** True while a module clicks a block, so No Interact lets it through. */
+	static boolean acting;
 
 	private Util() { }
 
 	static void newTick() {
 		aimed = false;
+		TAPPED.forEach(k -> k.setDown(false));
+		TAPPED.clear();
+	}
+
+	/** Presses a key for one tick. */
+	public static void tap(KeyMapping key) {
+		key.setDown(true);
+		TAPPED.add(key);
 	}
 
 	/** True if a module already turned or acted this tick, so others should wait. */
@@ -95,17 +113,84 @@ public final class Util {
 		HitResult hit = mc.player.pick(mc.player.blockInteractionRange(), 1, false);
 		if (hit instanceof BlockHitResult b && b.getType() == HitResult.Type.BLOCK
 				&& b.getBlockPos().equals(p) && b.getDirection() == Direction.UP) {
-			InteractionHand hand = slot < 0 ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
-			int old = mc.player.getInventory().getSelectedSlot();
-			if (slot >= 0) mc.player.getInventory().setSelectedSlot(slot);
-			mc.gameMode.useItemOn(mc.player, hand, b);
-			mc.player.swing(hand);
-			mc.player.getInventory().setSelectedSlot(old);
+			useOn(b, slot);
 			claim();
 			return true;
 		}
 		aimAt(top(p));
 		return false;
+	}
+
+	private static void useOn(BlockHitResult hit, int slot) {
+		InteractionHand hand = slot < 0 ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+		int old = mc.player.getInventory().getSelectedSlot();
+		if (slot >= 0) mc.player.getInventory().setSelectedSlot(slot);
+		acting = true;
+		mc.gameMode.useItemOn(mc.player, hand, hit);
+		acting = false;
+		mc.player.swing(hand);
+		mc.player.getInventory().setSelectedSlot(old);
+	}
+
+	/** Turns to one side of a block, then clicks it. Returns false if that side can't be reached or seen. */
+	private static boolean touch(BlockPos p, Direction face, int slot) {
+		Vec3 out = new Vec3(face.getStepX(), face.getStepY(), face.getStepZ());
+		Vec3 eye = mc.player.getEyePosition(), point = Vec3.atCenterOf(p).add(out.scale(0.5));
+		double reach = mc.player.blockInteractionRange();
+		if (eye.distanceTo(point) > reach - 0.1 || !isSide(ray(eye, point.subtract(out.scale(0.01))), p, face)) return false;
+		if (mc.player.pick(reach, 1, false) instanceof BlockHitResult now && isSide(now, p, face)) {
+			useOn(now, slot);
+			claim();
+		} else {
+			aimAt(point);
+		}
+		return true;
+	}
+
+	private static boolean isSide(BlockHitResult hit, BlockPos p, Direction face) {
+		return hit.getType() == HitResult.Type.BLOCK && hit.getBlockPos().equals(p) && hit.getDirection() == face;
+	}
+
+	/** Right clicks a block. Returns true if it's turning to it or clicked it. */
+	public static boolean interact(BlockPos p, int slot) {
+		for (Direction d : Direction.values()) if (touch(p, d, slot)) return true;
+		return false;
+	}
+
+	/** Places a block here against any solid neighbor. Returns true if it's turning or placed it. */
+	public static boolean place(BlockPos p, int slot) {
+		for (Direction d : Direction.values()) {
+			BlockPos n = p.relative(d);
+			BlockState s = mc.level.getBlockState(n);
+			if (s.canBeReplaced() || s.hasBlockEntity()) continue;
+			if (touch(n, d.getOpposite(), slot)) return true;
+		}
+		return false;
+	}
+
+	/** True if no player, mob or crystal is in the way of a solid block. */
+	public static boolean free(BlockPos p) {
+		return mc.level.getEntities(null, new AABB(p)).stream().noneMatch(e -> e instanceof LivingEntity || e instanceof EndCrystal);
+	}
+
+	public static Player nearestEnemy(double range) {
+		Player best = null;
+		for (Player p : mc.level.players()) {
+			double d = p.distanceTo(mc.player);
+			if (d <= range && isEnemy(p)) {
+				best = p;
+				range = d;
+			}
+		}
+		return best;
+	}
+
+	/** Puts an inventory item on in this armor slot, and the old piece where it came from. */
+	public static void wear(int slot, EquipmentSlot type) {
+		int from = menuSlot(slot);
+		click(from, 0, ContainerInput.PICKUP);
+		click(8 - type.getIndex(), 0, ContainerInput.PICKUP);
+		if (!mc.player.containerMenu.getCarried().isEmpty()) click(from, 0, ContainerInput.PICKUP);
 	}
 
 	/** Uses a hotbar item, then goes back to the old slot. */
@@ -168,7 +253,7 @@ public final class Util {
 	}
 
 	public static boolean isEnemy(Player p) {
-		return p != mc.player && p.isAlive() && !p.isSpectator() && !p.isCreative()
+		return p != mc.player && p.isAlive() && !p.isSpectator() && !p.isCreative() && p != Client.FAKE_PLAYER.body
 				&& !Client.FRIENDS.contains(name(p));
 	}
 

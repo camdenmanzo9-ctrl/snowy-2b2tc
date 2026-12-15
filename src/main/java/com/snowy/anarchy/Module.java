@@ -6,7 +6,7 @@ import java.util.List;
 import net.minecraft.client.Minecraft;
 
 public abstract class Module {
-	public enum Category { COMBAT, SURVIVAL, RENDER, HUD }
+	public enum Category { COMBAT, PLAYER, RENDER, HUD }
 
 	protected static final Minecraft mc = Minecraft.getInstance();
 
@@ -55,6 +55,11 @@ public abstract class Module {
 
 	/** Runs once per game tick while enabled and in a world. */
 	public void tick() { }
+
+	/** True if it should also run on the death screen. */
+	public boolean runsDead() {
+		return false;
+	}
 
 	protected void onEnable() { }
 

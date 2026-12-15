@@ -31,8 +31,7 @@ final class Combat {
 
 		@Override
 		public void tick() {
-			// Starts turning two ticks before the hit is ready, so the camera stays yours in between.
-			if (Util.busy() || mc.player.isUsingItem() || mc.player.getAttackStrengthScale(2.5f) < 1) return;
+			if (Util.busy() || mc.player.isUsingItem()) return;
 			double range = Math.min(3, mc.player.entityInteractionRange());
 			LivingEntity best = null;
 			double bestDist = range;
@@ -47,6 +46,9 @@ final class Combat {
 				}
 			}
 			if (best == null) return;
+			if (Client.AUTO_WEAPON.enabled()) Client.AUTO_WEAPON.pick();
+			// Starts turning two ticks before the hit is ready, so the camera stays yours in between.
+			if (mc.player.getAttackStrengthScale(2.5f) < 1) return;
 			if (!Util.lookingAt(best.getBoundingBox(), range)) {
 				Vec3 near = Util.closest(best.getBoundingBox());
 				Vec3 middle = new Vec3(best.getX(), near.y, best.getZ());
@@ -55,7 +57,7 @@ final class Combat {
 				return;
 			}
 			Util.claim();
-			if (mc.player.getAttackStrengthScale(0.5f) < 1) return;
+			if (mc.player.getAttackStrengthScale(0.5f) < 1 || Client.CRITICALS.enabled() && !Client.CRITICALS.ready()) return;
 			mc.gameMode.attack(mc.player, best);
 			mc.player.swing(InteractionHand.MAIN_HAND);
 		}
@@ -136,35 +138,10 @@ final class Combat {
 
 		/** Damage to the target, or 0 if it's too weak or too dangerous for us. */
 		private double score(Player target, Vec3 at) {
-			double self = damage(mc.player, at);
+			double self = damage(mc.player, at, 12, false);
 			if (self > maxSelf.get() || self >= Util.health(mc.player) - 1) return 0;
-			double hit = damage(target, at);
+			double hit = damage(target, at, 12, false);
 			return hit >= minDamage.get() || hit >= Util.health(target) ? hit : 0;
-		}
-
-		/** Crystal damage after armor. Ignores enchantments and resistance, so it guesses high. */
-		private static double damage(Player p, Vec3 at) {
-			double far = p.position().distanceTo(at) / 12;
-			if (far >= 1) return 0;
-			double impact = (1 - far) * exposure(p.getBoundingBox(), at);
-			double d = Math.floor((impact * impact + impact) / 2 * 7 * 12 + 1);
-			Difficulty diff = mc.level.getDifficulty();
-			if (diff == Difficulty.PEACEFUL) return 0;
-			if (diff == Difficulty.EASY) d = Math.min(d / 2 + 1, d);
-			if (diff == Difficulty.HARD) d *= 1.5;
-			double armor = p.getArmorValue(), tough = p.getAttributeValue(Attributes.ARMOR_TOUGHNESS);
-			double cut = Math.max(armor * 0.2, Math.min(20, armor - d / (2 + tough / 4)));
-			return d * (1 - cut / 25);
-		}
-
-		private static double exposure(AABB b, Vec3 at) {
-			int open = 0;
-			for (int x = 0; x < 3; x++) for (int y = 0; y < 4; y++) for (int z = 0; z < 3; z++) {
-				Vec3 from = new Vec3(b.minX + (b.maxX - b.minX) * x / 2, b.minY + (b.maxY - b.minY) * y / 3,
-						b.minZ + (b.maxZ - b.minZ) * z / 2);
-				if (Util.clear(from, at)) open++;
-			}
-			return open / 36.0;
 		}
 	}
 
@@ -218,5 +195,33 @@ final class Combat {
 				return;
 			}
 		}
+	}
+
+	/**
+	 * Explosion damage after armor. Ignores enchantments and resistance, so it guesses high.
+	 * Size is 12 for crystals and 10 for beds and anchors. "open" assumes nothing is in the way.
+	 */
+	static double damage(Player p, Vec3 at, double size, boolean open) {
+		double far = p.position().distanceTo(at) / size;
+		if (far >= 1) return 0;
+		double impact = (1 - far) * (open ? 1 : exposure(p.getBoundingBox(), at));
+		double d = Math.floor((impact * impact + impact) / 2 * 7 * 12 + 1);
+		Difficulty diff = Module.mc.level.getDifficulty();
+		if (diff == Difficulty.PEACEFUL) return 0;
+		if (diff == Difficulty.EASY) d = Math.min(d / 2 + 1, d);
+		if (diff == Difficulty.HARD) d *= 1.5;
+		double armor = p.getArmorValue(), tough = p.getAttributeValue(Attributes.ARMOR_TOUGHNESS);
+		double cut = Math.max(armor * 0.2, Math.min(20, armor - d / (2 + tough / 4)));
+		return d * (1 - cut / 25);
+	}
+
+	private static double exposure(AABB b, Vec3 at) {
+		int open = 0;
+		for (int x = 0; x < 3; x++) for (int y = 0; y < 4; y++) for (int z = 0; z < 3; z++) {
+			Vec3 from = new Vec3(b.minX + (b.maxX - b.minX) * x / 2, b.minY + (b.maxY - b.minY) * y / 3,
+					b.minZ + (b.maxZ - b.minZ) * z / 2);
+			if (Util.clear(from, at)) open++;
+		}
+		return open / 36.0;
 	}
 }

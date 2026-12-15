@@ -1,6 +1,8 @@
 package com.snowy.anarchy;
 
+import java.util.Comparator;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 import com.mojang.blaze3d.platform.InputConstants;
@@ -12,13 +14,16 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
-/** Drag-around columns. Left click turns a module on, right click opens its settings. */
+/** Drag-around columns that scroll. Left click turns a module on, right click opens its settings. */
 public final class ClickGui extends Screen {
-	private static final int W = 110, HEAD = 16, ROW = 14;
+	private static final int W = 110, HEAD = 16, ROW = 12;
 	/** Column positions by category, saved with the config. */
 	static final int[][] POS = {{8, 8}, {122, 8}, {236, 8}, {350, 8}};
 	private static final Set<Module> OPEN = new HashSet<>();
 
+	private static final List<Module> SORTED = Client.MODULES.stream().sorted(Comparator.comparing(m -> m.name)).toList();
+
+	private int scroll, bottom;
 	private int dragging = -1, grabX, grabY;
 	private Setting sliding;
 	private int slideX;
@@ -32,18 +37,19 @@ public final class ClickGui extends Screen {
 	public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
 		super.extractRenderState(g, mx, my, delta);
 		Module hovered = null;
+		bottom = 0;
 		for (Module.Category c : Module.Category.values()) {
-			int x = POS[c.ordinal()][0], y = POS[c.ordinal()][1];
+			int x = POS[c.ordinal()][0], y = POS[c.ordinal()][1] + scroll;
 			g.fill(x, y, x + W, y + HEAD, 0xFF1D3A52);
 			g.text(font, c.name().charAt(0) + c.name().substring(1).toLowerCase(), x + 5, y + 4, 0xFFFFFFFF, true);
 			y += HEAD;
-			for (Module m : Client.MODULES) {
+			for (Module m : SORTED) {
 				if (m.category != c) continue;
 				boolean over = in(mx, my, x, y);
 				if (over) hovered = m;
 				g.fill(x, y, x + W, y + ROW, m.enabled() ? (over ? 0xF03C82B4 : 0xF0326E9A) : (over ? 0xF0262E37 : 0xF0171C22));
-				g.text(font, m.name, x + 5, y + 3, m.enabled() ? 0xFFFFFFFF : 0xFFB8C2CC, true);
-				g.text(font, OPEN.contains(m) ? "-" : "+", x + W - 10, y + 3, 0xFF8793A0, true);
+				g.text(font, m.name, x + 5, y + 2, m.enabled() ? 0xFFFFFFFF : 0xFFB8C2CC, true);
+				g.text(font, OPEN.contains(m) ? "-" : "+", x + W - 10, y + 2, 0xFF8793A0, true);
 				y += ROW;
 				if (!OPEN.contains(m)) continue;
 				for (Setting s : m.settings) {
@@ -59,15 +65,16 @@ public final class ClickGui extends Screen {
 				row(g, "Key", binding == m ? "press..." : keyName(m.key), x, y, 0xFFDDE5EC);
 				y += ROW;
 			}
+			bottom = Math.max(bottom, y);
 		}
-		String help = hovered != null ? hovered.description : "Left click: on/off   Right click: settings   Drag headers to move";
+		String help = hovered != null ? hovered.description : "Left click: on/off   Right click: settings   Scroll to see more";
 		g.fill(0, height - 16, width, height, 0xC0101418);
 		g.text(font, help, 6, height - 12, 0xFFDDE5EC, true);
 	}
 
 	private void row(GuiGraphicsExtractor g, String left, String right, int x, int y, int color) {
-		g.text(font, left, x + 8, y + 3, 0xFF9AA6B2, true);
-		g.text(font, right, x + W - 5 - font.width(right), y + 3, color, true);
+		g.text(font, left, x + 8, y + 2, 0xFF9AA6B2, true);
+		g.text(font, right, x + W - 5 - font.width(right), y + 2, color, true);
 	}
 
 	private static boolean in(double mx, double my, int x, int y) {
@@ -83,7 +90,7 @@ public final class ClickGui extends Screen {
 		double mx = e.x(), my = e.y();
 		binding = null;
 		for (Module.Category c : Module.Category.values()) {
-			int x = POS[c.ordinal()][0], y = POS[c.ordinal()][1];
+			int x = POS[c.ordinal()][0], y = POS[c.ordinal()][1] + scroll;
 			if (mx >= x && mx < x + W && my >= y && my < y + HEAD) {
 				dragging = c.ordinal();
 				grabX = (int) mx - x;
@@ -91,7 +98,7 @@ public final class ClickGui extends Screen {
 				return true;
 			}
 			y += HEAD;
-			for (Module m : Client.MODULES) {
+			for (Module m : SORTED) {
 				if (m.category != c) continue;
 				if (in(mx, my, x, y)) {
 					if (e.button() == 0) m.setEnabled(!m.enabled());
@@ -135,10 +142,18 @@ public final class ClickGui extends Screen {
 		}
 		if (dragging >= 0) {
 			POS[dragging][0] = Math.max(0, Math.min(width - W, (int) e.x() - grabX));
-			POS[dragging][1] = Math.max(0, Math.min(height - HEAD, (int) e.y() - grabY));
+			POS[dragging][1] = Math.max(0, Math.min(height - HEAD, (int) e.y() - grabY - scroll));
 			return true;
 		}
 		return super.mouseDragged(e, dx, dy);
+	}
+
+	@Override
+	public boolean mouseScrolled(double mx, double my, double sideways, double amount) {
+		// Stops once the longest column's end is on screen.
+		int lowest = Math.min(0, scroll + height - 20 - bottom);
+		scroll = Math.max(lowest, Math.min(0, scroll + (int) (amount * 24)));
+		return true;
 	}
 
 	@Override

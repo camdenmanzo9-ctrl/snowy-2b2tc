@@ -39,6 +39,14 @@ public final class Client implements ClientModInitializer {
 	static final Set<String> FRIENDS = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
 
 	static final Combat.OffhandSwitch OFFHAND = new Combat.OffhandSwitch();
+	static final Blasts.AutoWeapon AUTO_WEAPON = new Blasts.AutoWeapon();
+	static final Blasts.Criticals CRITICALS = new Blasts.Criticals();
+	static final Helpers.FakePlayer FAKE_PLAYER = new Helpers.FakePlayer();
+	static final Helpers.MiddleClick MIDDLE_CLICK = new Helpers.MiddleClick();
+	static final Helpers.NameProtect NAME_PROTECT = new Helpers.NameProtect();
+	static final Helpers.NoInteract NO_INTERACT = new Helpers.NoInteract();
+	static final Helpers.NoMiningTrace NO_MINING_TRACE = new Helpers.NoMiningTrace();
+	static final Helpers.Portals PORTALS = new Helpers.Portals();
 	static final Freecam FREECAM = new Freecam();
 	static final Render.PlayerEsp PLAYER_ESP = new Render.PlayerEsp();
 	static final Render.StorageEsp STORAGE_ESP = new Render.StorageEsp();
@@ -49,9 +57,18 @@ public final class Client implements ClientModInitializer {
 
 	/** Also the order they run in each tick: staying alive comes before fighting. */
 	static final List<Module> MODULES = List.of(
-			new Survival.AutoDisconnect(), new Survival.AutoTotem(), OFFHAND, new Survival.NoFall(), new Survival.AutoEat(),
-			new Gear.AutoArmor(), new Gear.AutoTool(), new Gear.AutoMend(),
-			new Combat.Surround(), new Combat.CrystalAura(), new Combat.KillAura(),
+			new Survival.AutoDisconnect(), new Survival.AutoRespawn(), new Survival.AutoTotem(), OFFHAND,
+			new Survival.NoFall(), new Survival.AutoEat(), new Survival.AutoGap(),
+			new Gear.AutoArmor(), new Gear.ChestSwap(), new Gear.AutoReplenish(), new Gear.AutoTool(),
+			new Gear.AutoMend(), new Gear.AutoExp(), new Gear.ExpThrower(),
+			new Traps.AntiAnvil(), new Traps.AntiBed(), new Combat.Surround(), new Traps.SelfTrap(), new Traps.SelfWeb(),
+			new Traps.SelfAnvil(), new Traps.HoleFiller(), new Traps.AutoTrap(), new Traps.AutoWeb(), new Traps.AutoAnvil(),
+			new Combat.CrystalAura(), new Blasts.AnchorAura(), new Blasts.BedAura(), new Blasts.AutoCity(),
+			AUTO_WEAPON, CRITICALS, new Combat.KillAura(),
+			new Bows.BowAimbot(), new Bows.BowSpam(), new Bows.Quiver(), new Bows.ArrowDodge(),
+			new Helpers.AirPlace(), new Helpers.LiquidInteract(), new Helpers.GhostHand(), new Helpers.AntiAfk(),
+			new Helpers.AutoClicker(), new Helpers.AutoFish(), new Helpers.BreakDelay(), new Helpers.FastUse(),
+			new Helpers.Rotation(), FAKE_PLAYER, MIDDLE_CLICK, NAME_PROTECT, NO_INTERACT, NO_MINING_TRACE, PORTALS,
 			PLAYER_ESP, STORAGE_ESP, TRACERS, NAME_TAGS, FREECAM, new Render.Fullbright(),
 			INFO, MODULE_LIST);
 
@@ -74,9 +91,11 @@ public final class Client implements ClientModInitializer {
 			Util.newTick();
 			for (Module m : MODULES) {
 				if (mc.player == null || mc.level == null) return; // a module may have disconnected us
-				if (m.enabled() && mc.player.isAlive()) m.tick();
+				if (m.enabled() && (mc.player.isAlive() || m.runsDead())) m.tick();
 			}
 		});
+		NO_INTERACT.register();
+		Hooks.ready = true;
 		LevelRenderEvents.END_MAIN.register(Render::world);
 		HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT,
 				Identifier.fromNamespaceAndPath("snowy2b2t", "hud"), Hud::draw);
@@ -107,10 +126,13 @@ public final class Client implements ClientModInitializer {
 	private static void toggleFriend(Minecraft mc) {
 		Player best = null;
 		for (Player p : mc.level.players()) {
-			if (p != mc.player && Util.lookingAt(p.getBoundingBox(), 64) && mc.player.hasLineOfSight(p)
+			if (p != mc.player && p != FAKE_PLAYER.body && Util.lookingAt(p.getBoundingBox(), 64) && mc.player.hasLineOfSight(p)
 					&& (best == null || p.distanceTo(mc.player) < best.distanceTo(mc.player))) best = p;
 		}
-		if (best == null) return;
+		if (best == null) {
+			if (MIDDLE_CLICK.enabled()) MIDDLE_CLICK.use();
+			return;
+		}
 		String name = Util.name(best);
 		boolean added = FRIENDS.add(name);
 		if (!added) FRIENDS.remove(name);

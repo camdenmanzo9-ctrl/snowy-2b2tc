@@ -19,7 +19,7 @@ final class Survival {
 
 	static final class AutoTotem extends Module {
 		AutoTotem() {
-			super("Auto Totem", Category.SURVIVAL, "Keeps a totem in your offhand.");
+			super("Auto Totem", Category.PLAYER, "Keeps a totem in your offhand.");
 		}
 
 		@Override
@@ -29,33 +29,70 @@ final class Survival {
 		}
 	}
 
-	static final class AutoEat extends Module {
-		private static final Set<Item> SKIP = Set.of(Items.ROTTEN_FLESH, Items.SPIDER_EYE, Items.POISONOUS_POTATO,
-				Items.PUFFERFISH, Items.CHICKEN, Items.CHORUS_FRUIT, Items.SUSPICIOUS_STEW,
-				Items.GOLDEN_APPLE, Items.ENCHANTED_GOLDEN_APPLE);
-		final Setting hunger = slider("Eat at hunger", 14, 1, 19, 1);
-		private int oldSlot = -1;
+	/** Holds right click on a food item until it's eaten. Only one of these eats at a time. */
+	private abstract static class Eater extends Module {
+		private static Eater eating;
+		private int oldSlot;
 
-		AutoEat() {
-			super("Auto Eat", Category.SURVIVAL, "Eats food from your hotbar when you get hungry. Saves golden apples.");
+		Eater(String name, String description) {
+			super(name, Category.PLAYER, description);
 		}
+
+		abstract boolean wanted();
+
+		abstract int food();
 
 		@Override
 		public void tick() {
-			boolean hungry = mc.player.getFoodData().getFoodLevel() <= hunger.get();
-			boolean finishing = oldSlot >= 0 && mc.player.isUsingItem();
-			int slot = hungry || finishing ? bestFood() : -1;
+			if (eating != null && eating != this) return;
+			boolean finishing = eating == this && mc.player.isUsingItem();
+			int slot = wanted() || finishing ? food() : -1;
 			if (slot < 0 || mc.screen != null || !finishing && facingContainer()) {
 				stop();
 				return;
 			}
-			if (oldSlot < 0) oldSlot = mc.player.getInventory().getSelectedSlot();
+			if (eating == null) oldSlot = mc.player.getInventory().getSelectedSlot();
+			eating = this;
 			if (!finishing) mc.player.getInventory().setSelectedSlot(slot);
 			mc.options.keyUse.setDown(true);
 			Util.claim();
 		}
 
-		private int bestFood() {
+		private static boolean facingContainer() {
+			return mc.hitResult instanceof BlockHitResult b && b.getType() == HitResult.Type.BLOCK
+					&& mc.level.getBlockState(b.getBlockPos()).hasBlockEntity();
+		}
+
+		private void stop() {
+			if (eating != this) return;
+			eating = null;
+			mc.options.keyUse.setDown(false);
+			mc.player.getInventory().setSelectedSlot(oldSlot);
+		}
+
+		@Override
+		protected void onDisable() {
+			stop();
+		}
+	}
+
+	static final class AutoEat extends Eater {
+		private static final Set<Item> SKIP = Set.of(Items.ROTTEN_FLESH, Items.SPIDER_EYE, Items.POISONOUS_POTATO,
+				Items.PUFFERFISH, Items.CHICKEN, Items.CHORUS_FRUIT, Items.SUSPICIOUS_STEW,
+				Items.GOLDEN_APPLE, Items.ENCHANTED_GOLDEN_APPLE);
+		final Setting hunger = slider("Eat at hunger", 14, 1, 19, 1);
+
+		AutoEat() {
+			super("Auto Eat", "Eats food from your hotbar when you get hungry. Saves golden apples.");
+		}
+
+		@Override
+		boolean wanted() {
+			return mc.player.getFoodData().getFoodLevel() <= hunger.get();
+		}
+
+		@Override
+		int food() {
 			int best = -1;
 			float most = -1;
 			for (int i = 0; i < 9; i++) {
@@ -68,22 +105,47 @@ final class Survival {
 			}
 			return best;
 		}
+	}
 
-		private boolean facingContainer() {
-			return mc.hitResult instanceof BlockHitResult b && b.getType() == HitResult.Type.BLOCK
-					&& mc.level.getBlockState(b.getBlockPos()).hasBlockEntity();
-		}
+	static final class AutoGap extends Eater {
+		final Setting health = slider("Eat at health", 10, 1, 19, 1);
+		final Setting enchanted = toggle("Use enchanted", false);
 
-		private void stop() {
-			if (oldSlot < 0) return;
-			mc.options.keyUse.setDown(false);
-			mc.player.getInventory().setSelectedSlot(oldSlot);
-			oldSlot = -1;
+		AutoGap() {
+			super("Auto Gap", "Eats a golden apple from your hotbar when your health is low.");
 		}
 
 		@Override
-		protected void onDisable() {
-			stop();
+		boolean wanted() {
+			return mc.player.getHealth() <= health.get();
+		}
+
+		@Override
+		int food() {
+			int best = enchanted.on() ? Util.hotbar(s -> s.is(Items.ENCHANTED_GOLDEN_APPLE)) : -1;
+			return best >= 0 ? best : Util.hotbar(s -> s.is(Items.GOLDEN_APPLE));
+		}
+	}
+
+	static final class AutoRespawn extends Module {
+		private int wait;
+
+		AutoRespawn() {
+			super("Auto Respawn", Category.PLAYER, "Respawns you right after you die.");
+		}
+
+		@Override
+		public boolean runsDead() {
+			return true;
+		}
+
+		@Override
+		public void tick() {
+			if (wait > 0) wait--;
+			if (wait > 0 || !mc.player.isDeadOrDying()) return;
+			mc.player.respawn();
+			mc.setScreen(null);
+			wait = 20;
 		}
 	}
 
@@ -92,7 +154,7 @@ final class Survival {
 		final Setting noTotems = toggle("No totems only", true);
 
 		AutoDisconnect() {
-			super("Auto Disconnect", Category.SURVIVAL, "Leaves the server when your health gets low, then turns itself off.");
+			super("Auto Disconnect", Category.PLAYER, "Leaves the server when your health gets low, then turns itself off.");
 		}
 
 		@Override
@@ -112,7 +174,7 @@ final class Survival {
 		private int placedAge = -1;
 
 		NoFall() {
-			super("No Fall", Category.SURVIVAL, "Lands you on water, then picks it up. Keep a water bucket in your hotbar.");
+			super("No Fall", Category.PLAYER, "Lands you on water, then picks it up. Keep a water bucket in your hotbar.");
 		}
 
 		@Override

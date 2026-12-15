@@ -8,6 +8,9 @@ import net.minecraft.world.entity.player.Player;
 
 /** What the mixins call. */
 public final class Hooks {
+	/** Set once the mod has loaded. Text gets drawn before that. */
+	static boolean ready;
+
 	private Hooks() { }
 
 	public static void camera(Matrix4fc projection, Matrix4fc view) {
@@ -17,6 +20,18 @@ public final class Hooks {
 	/** The flying camera, or null when Freecam is off. */
 	public static Freecam freecam() {
 		return Minecraft.getInstance().player != null && Client.FREECAM.active() ? Client.FREECAM : null;
+	}
+
+	public static String text(String s) {
+		return ready && s != null && Client.NAME_PROTECT.enabled() ? Client.NAME_PROTECT.hide(s) : s;
+	}
+
+	public static boolean mineThroughPlayers() {
+		return ready && Client.NO_MINING_TRACE.active();
+	}
+
+	public static boolean screensInPortals() {
+		return ready && Client.PORTALS.enabled();
 	}
 
 	public static boolean hideNameTag(Entity e) {
