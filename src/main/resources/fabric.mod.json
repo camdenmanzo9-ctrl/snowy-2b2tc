@@ -1,0 +1,17 @@
+{
+	"schemaVersion": 1,
+	"id": "snowy2b2t",
+	"version": "${version}",
+	"name": "Snowy 2b2t",
+	"description": "Utility client for 2b2t. Keep it out of your mods folder on servers that ban cheats.",
+	"authors": ["snowycpvp"],
+	"environment": "client",
+	"entrypoints": { "client": ["com.snowy.anarchy.Client"] },
+	"mixins": ["snowy2b2t.mixins.json"],
+	"depends": {
+		"fabricloader": ">=0.19.2",
+		"minecraft": "~26.1.2",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}

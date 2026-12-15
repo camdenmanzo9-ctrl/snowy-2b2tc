@@ -1,0 +1,7 @@
+{
+	"required": true,
+	"package": "com.snowy.anarchy.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"client": ["GameRendererMixin", "EntityRendererMixin"],
+	"injectors": { "defaultRequire": 1 }
+}

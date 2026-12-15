@@ -1,0 +1,202 @@
+package com.snowy.anarchy;
+
+import java.util.List;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+
+final class Combat {
+	private Combat() { }
+
+	static final class KillAura extends Module {
+		final Setting players = toggle("Players", true);
+		final Setting mobs = toggle("Hostile mobs", true);
+
+		KillAura() {
+			super("Kill Aura", Category.COMBAT, "Hits the closest enemy within 3 blocks, at full charge.");
+		}
+
+		@Override
+		public void tick() {
+			// Starts turning two ticks before the hit is ready, so the camera stays yours in between.
+			if (Util.busy() || mc.player.isUsingItem() || mc.player.getAttackStrengthScale(2.5f) < 1) return;
+			double range = Math.min(3, mc.player.entityInteractionRange());
+			LivingEntity best = null;
+			double bestDist = range;
+			for (Entity e : mc.level.entitiesForRendering()) {
+				if (!(e instanceof LivingEntity l) || !l.isAlive()) continue;
+				boolean wanted = l instanceof Player p ? players.on() && Util.isEnemy(p) : mobs.on() && l instanceof Enemy;
+				if (!wanted) continue;
+				double d = Util.distance(l.getBoundingBox());
+				if (d <= bestDist && mc.player.hasLineOfSight(l)) {
+					best = l;
+					bestDist = d;
+				}
+			}
+			if (best == null) return;
+			if (!Util.lookingAt(best.getBoundingBox(), range)) {
+				Vec3 near = Util.closest(best.getBoundingBox());
+				Vec3 middle = new Vec3(best.getX(), near.y, best.getZ());
+				boolean reach = middle.distanceTo(mc.player.getEyePosition()) <= range;
+				Util.aimAt(reach ? middle : near);
+				return;
+			}
+			Util.claim();
+			if (mc.player.getAttackStrengthScale(0.5f) < 1) return;
+			mc.gameMode.attack(mc.player, best);
+			mc.player.swing(InteractionHand.MAIN_HAND);
+		}
+	}
+
+	static final class CrystalAura extends Module {
+		final Setting minDamage = slider("Min damage", 8, 1, 36, 1);
+		final Setting maxSelf = slider("Max self dmg", 8, 1, 36, 1);
+		final Setting delay = slider("Place delay", 2, 0, 10, 1);
+		private int wait, lastHit = -1, lastHitAge;
+
+		CrystalAura() {
+			super("Crystal Aura", Category.COMBAT, "Crystals the closest player. Keep end crystals in your hotbar.");
+		}
+
+		@Override
+		public void tick() {
+			if (wait > 0) wait--;
+			lastHitAge++;
+			if (Util.busy() || mc.player.isUsingItem()) return;
+			Player target = null;
+			for (Player p : mc.level.players()) {
+				if (Util.isEnemy(p) && p.distanceTo(mc.player) <= 10
+						&& (target == null || p.distanceTo(mc.player) < target.distanceTo(mc.player))) target = p;
+			}
+			if (target == null || explode(target)) return;
+			place(target);
+		}
+
+		private boolean explode(Player target) {
+			double range = Math.min(3, mc.player.entityInteractionRange());
+			Entity best = null;
+			double bestDamage = 0;
+			for (Entity e : mc.level.entitiesForRendering()) {
+				if (!(e instanceof EndCrystal) || !e.isAlive()) continue;
+				if (e.getId() == lastHit && lastHitAge < 5) continue;
+				if (Util.distance(e.getBoundingBox()) > range || !mc.player.hasLineOfSight(e)) continue;
+				double d = score(target, e.position());
+				if (d > bestDamage) {
+					best = e;
+					bestDamage = d;
+				}
+			}
+			if (best == null) return false;
+			if (!Util.lookingAt(best.getBoundingBox(), range)) {
+				Util.aimAt(Util.closest(best.getBoundingBox().deflate(0.1)));
+				return true;
+			}
+			mc.gameMode.attack(mc.player, best);
+			mc.player.swing(InteractionHand.MAIN_HAND);
+			lastHit = best.getId();
+			lastHitAge = 0;
+			Util.claim();
+			return true;
+		}
+
+		private void place(Player target) {
+			if (wait > 0) return;
+			int slot = Util.hotbar(s -> s.is(Items.END_CRYSTAL));
+			if (slot < 0) return;
+			BlockPos me = mc.player.blockPosition(), best = null;
+			double bestDamage = 0;
+			for (BlockPos p : BlockPos.betweenClosed(me.offset(-4, -4, -4), me.offset(4, 2, 4))) {
+				BlockState s = mc.level.getBlockState(p);
+				if (!s.is(Blocks.OBSIDIAN) && !s.is(Blocks.BEDROCK)) continue;
+				BlockPos above = p.above();
+				if (!mc.level.getBlockState(above).isAir() || !Util.canReachTop(p)) continue;
+				if (!mc.level.getEntities(null, new AABB(above).expandTowards(0, 1, 0)).isEmpty()) continue;
+				double d = score(target, Util.top(p));
+				if (d > bestDamage) {
+					best = p.immutable();
+					bestDamage = d;
+				}
+			}
+			if (best != null && Util.placeOnTop(best, slot)) wait = (int) delay.get();
+		}
+
+		/** Damage to the target, or 0 if it's too weak or too dangerous for us. */
+		private double score(Player target, Vec3 at) {
+			double self = damage(mc.player, at);
+			if (self > maxSelf.get() || self >= Util.health(mc.player) - 1) return 0;
+			double hit = damage(target, at);
+			return hit >= minDamage.get() || hit >= Util.health(target) ? hit : 0;
+		}
+
+		/** Crystal damage after armor. Ignores enchantments and resistance, so it guesses high. */
+		private static double damage(Player p, Vec3 at) {
+			double far = p.position().distanceTo(at) / 12;
+			if (far >= 1) return 0;
+			double impact = (1 - far) * exposure(p.getBoundingBox(), at);
+			double d = Math.floor((impact * impact + impact) / 2 * 7 * 12 + 1);
+			Difficulty diff = mc.level.getDifficulty();
+			if (diff == Difficulty.PEACEFUL) return 0;
+			if (diff == Difficulty.EASY) d = Math.min(d / 2 + 1, d);
+			if (diff == Difficulty.HARD) d *= 1.5;
+			double armor = p.getArmorValue(), tough = p.getAttributeValue(Attributes.ARMOR_TOUGHNESS);
+			double cut = Math.max(armor * 0.2, Math.min(20, armor - d / (2 + tough / 4)));
+			return d * (1 - cut / 25);
+		}
+
+		private static double exposure(AABB b, Vec3 at) {
+			int open = 0;
+			for (int x = 0; x < 3; x++) for (int y = 0; y < 4; y++) for (int z = 0; z < 3; z++) {
+				Vec3 from = new Vec3(b.minX + (b.maxX - b.minX) * x / 2, b.minY + (b.maxY - b.minY) * y / 3,
+						b.minZ + (b.maxZ - b.minZ) * z / 2);
+				if (Util.clear(from, at)) open++;
+			}
+			return open / 36.0;
+		}
+	}
+
+	static final class Surround extends Module {
+		private int startY;
+
+		Surround() {
+			super("Surround", Category.COMBAT, "Puts obsidian on your four sides. Turns off when you jump or fall.");
+		}
+
+		@Override
+		protected void onEnable() {
+			startY = mc.player.blockPosition().getY();
+		}
+
+		@Override
+		public void tick() {
+			BlockPos feet = mc.player.blockPosition();
+			if (feet.getY() != startY) {
+				setEnabled(false);
+				return;
+			}
+			if (Util.busy() || mc.player.isUsingItem()) return;
+			int slot = Util.hotbar(s -> s.is(Items.OBSIDIAN));
+			if (slot < 0) return;
+			for (Direction d : Direction.Plane.HORIZONTAL) {
+				BlockPos side = feet.relative(d);
+				if (!mc.level.getBlockState(side).canBeReplaced() || !Util.canReachTop(side.below())) continue;
+				List<Entity> inWay = mc.level.getEntities(null, new AABB(side));
+				if (inWay.stream().anyMatch(e -> e instanceof LivingEntity || e instanceof EndCrystal)) continue;
+				Util.placeOnTop(side.below(), slot);
+				return;
+			}
+		}
+	}
+}

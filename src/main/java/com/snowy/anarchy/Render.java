@@ -1,0 +1,255 @@
+package com.snowy.anarchy;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import org.joml.Matrix4f;
+import org.joml.Matrix4fc;
+import org.joml.Vector4f;
+
+import net.minecraft.client.Camera;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.rendertype.RenderSetup;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.Mth;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.entity.BarrelBlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.level.block.entity.EnderChestBlockEntity;
+import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
+
+final class Render {
+	static final int ENEMY = 0xFFFF5C5C, FRIEND = 0xFF6EE7A8;
+
+	/** Lines that ignore depth, so they show through blocks. */
+	private static final RenderPipeline PIPELINE = RenderPipelines.register(
+			RenderPipeline.builder(RenderPipelines.LINES_SNIPPET)
+					.withLocation(Identifier.fromNamespaceAndPath("snowy2b2t", "pipeline/lines"))
+					.withDepthStencilState(Optional.empty())
+					.build());
+	private static final RenderType LINES = RenderType.create("snowy2b2t:lines",
+			RenderSetup.builder(PIPELINE).createRenderSetup());
+
+	private Render() { }
+
+	static int color(Player p) {
+		return Client.FRIENDS.contains(Util.name(p)) ? FRIEND : ENEMY;
+	}
+
+	static float partial() {
+		return Module.mc.getDeltaTracker().getGameTimeDeltaPartialTick(true);
+	}
+
+	/** Where the entity is drawn this frame, between its last two ticks. */
+	static Vec3 smooth(Player p, float t) {
+		return new Vec3(Mth.lerp(t, p.xOld, p.getX()), Mth.lerp(t, p.yOld, p.getY()), Mth.lerp(t, p.zOld, p.getZ()));
+	}
+
+	static void world(LevelRenderContext ctx) {
+		var mc = Module.mc;
+		if (mc.level == null || mc.player == null) return;
+		boolean players = Client.PLAYER_ESP.enabled(), storage = Client.STORAGE_ESP.enabled(), tracers = Client.TRACERS.enabled();
+		if (!players && !storage && !tracers) return;
+
+		Camera camera = mc.gameRenderer.getMainCamera();
+		Vec3 cam = camera.position();
+		Vec3 ahead = Vec3.directionFromRotation(camera.xRot(), camera.yRot()).scale(10);
+		PoseStack.Pose pose = ctx.poseStack().last();
+		VertexConsumer out = ctx.bufferSource().getBuffer(LINES);
+		float t = partial();
+
+		for (Player p : mc.level.players()) {
+			if (p == mc.player || !p.isAlive()) continue;
+			Vec3 at = smooth(p, t);
+			AABB box = p.getBoundingBox().move(at.subtract(p.position())).move(cam.reverse());
+			if (players) box(pose, out, box, color(p));
+			if (tracers && Client.TRACERS.players.on()) line(pose, out, ahead, box.getCenter(), color(p));
+		}
+		if (storage) {
+			for (StorageEsp.Found f : Client.STORAGE_ESP.found) {
+				AABB box = f.box.move(cam.reverse());
+				box(pose, out, box, f.color);
+				if (tracers && Client.TRACERS.storage.on()) line(pose, out, ahead, box.getCenter(), f.color);
+			}
+		}
+		ctx.bufferSource().endBatch(LINES);
+	}
+
+	private static void box(PoseStack.Pose pose, VertexConsumer out, AABB b, int color) {
+		double[] x = {b.minX, b.maxX}, y = {b.minY, b.maxY}, z = {b.minZ, b.maxZ};
+		for (int i = 0; i < 2; i++) for (int j = 0; j < 2; j++) {
+			line(pose, out, new Vec3(x[0], y[i], z[j]), new Vec3(x[1], y[i], z[j]), color);
+			line(pose, out, new Vec3(x[i], y[0], z[j]), new Vec3(x[i], y[1], z[j]), color);
+			line(pose, out, new Vec3(x[i], y[j], z[0]), new Vec3(x[i], y[j], z[1]), color);
+		}
+	}
+
+	private static void line(PoseStack.Pose pose, VertexConsumer out, Vec3 a, Vec3 b, int color) {
+		Vec3 n = b.subtract(a).normalize();
+		vertex(pose, out, a, n, color);
+		vertex(pose, out, b, n, color);
+	}
+
+	private static void vertex(PoseStack.Pose pose, VertexConsumer out, Vec3 v, Vec3 n, int color) {
+		out.addVertex(pose, (float) v.x, (float) v.y, (float) v.z).setColor(color)
+				.setNormal(pose, (float) n.x, (float) n.y, (float) n.z).setLineWidth(2);
+	}
+
+	static final class PlayerEsp extends Module {
+		PlayerEsp() {
+			super("Player ESP", Category.RENDER, "Boxes around players, through walls. Middle click adds a friend.");
+		}
+	}
+
+	static final class Tracers extends Module {
+		final Setting players = toggle("Players", true);
+		final Setting storage = toggle("Storage", false);
+
+		Tracers() {
+			super("Tracers", Category.RENDER, "Lines to players. Storage lines also need Storage ESP on.");
+		}
+	}
+
+	static final class StorageEsp extends Module {
+		record Found(AABB box, int color) { }
+
+		final Setting enderChests = toggle("Ender chests", true);
+		List<Found> found = List.of();
+		private int age;
+
+		StorageEsp() {
+			super("Storage ESP", Category.RENDER, "Boxes around chests, barrels and shulkers, through walls.");
+		}
+
+		@Override
+		public void tick() {
+			if (age++ % 20 != 0) return;
+			List<Found> list = new ArrayList<>();
+			int cx = mc.player.getBlockX() >> 4, cz = mc.player.getBlockZ() >> 4;
+			int r = mc.options.getEffectiveRenderDistance() + 1;
+			for (int x = cx - r; x <= cx + r; x++) for (int z = cz - r; z <= cz + r; z++) {
+				if (!mc.level.hasChunk(x, z)) continue;
+				for (BlockEntity b : mc.level.getChunk(x, z).getBlockEntities().values()) {
+					int c = colorOf(b);
+					if (c != 0) list.add(new Found(new AABB(b.getBlockPos()).deflate(0.06), c));
+				}
+			}
+			found = list;
+		}
+
+		private int colorOf(BlockEntity b) {
+			if (b instanceof ShulkerBoxBlockEntity) return 0xFFE58CFF;
+			if (b instanceof EnderChestBlockEntity) return enderChests.on() ? 0xFF4FD1C5 : 0;
+			if (b instanceof ChestBlockEntity) return 0xFFFFB84D;
+			if (b instanceof BarrelBlockEntity) return 0xFFD99A5B;
+			return 0;
+		}
+
+		@Override
+		protected void onEnable() {
+			age = 0;
+		}
+
+		@Override
+		protected void onDisable() {
+			found = List.of();
+		}
+	}
+
+	static final class Fullbright extends Module {
+		Fullbright() {
+			super("Fullbright", Category.RENDER, "See in the dark. Only you see it.");
+		}
+
+		@Override
+		public void tick() {
+			if (!mc.player.hasEffect(MobEffects.NIGHT_VISION)) {
+				mc.player.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, -1, 0, false, false, false));
+			}
+		}
+
+		@Override
+		protected void onDisable() {
+			mc.player.removeEffect(MobEffects.NIGHT_VISION);
+		}
+	}
+
+	static final class NameTags extends Module {
+		private static final EquipmentSlot[] GEAR = {EquipmentSlot.MAINHAND, EquipmentSlot.HEAD, EquipmentSlot.CHEST,
+				EquipmentSlot.LEGS, EquipmentSlot.FEET, EquipmentSlot.OFFHAND};
+		final Setting scale = slider("Size", 1, 0.5, 2, 0.1);
+		final Setting gear = toggle("Armor + items", true);
+		final Setting ping = toggle("Ping", true);
+		private final Matrix4f matrix = new Matrix4f();
+
+		NameTags() {
+			super("Name Tags", Category.RENDER, "Name, health, distance, ping and gear above players, through walls.");
+		}
+
+		/** Saved by GameRendererMixin each frame so tags line up with the world. */
+		void capture(Matrix4fc projection, Matrix4fc view) {
+			matrix.set(projection).mul(view);
+		}
+
+		void draw(GuiGraphicsExtractor g) {
+			float t = partial();
+			Vec3 cam = mc.gameRenderer.getMainCamera().position();
+			List<Player> list = new ArrayList<>();
+			for (Player p : mc.level.players()) if (p != mc.player && p.isAlive()) list.add(p);
+			list.sort((a, b) -> Double.compare(b.distanceToSqr(cam), a.distanceToSqr(cam))); // closest drawn last, on top
+			for (Player p : list) {
+				Vec3 at = smooth(p, t).add(0, p.getBbHeight() + 0.45, 0).subtract(cam);
+				Vector4f v = matrix.transform(new Vector4f((float) at.x, (float) at.y, (float) at.z, 1));
+				if (v.w <= 0) continue;
+				float x = (v.x / v.w * 0.5f + 0.5f) * g.guiWidth(), y = (0.5f - v.y / v.w * 0.5f) * g.guiHeight();
+				g.pose().pushMatrix();
+				g.pose().translate(x, y);
+				g.pose().scale((float) scale.get());
+				tag(g, p);
+				g.pose().popMatrix();
+			}
+		}
+
+		private void tag(GuiGraphicsExtractor g, Player p) {
+			String name = Util.name(p), hp = " " + Math.round(Util.health(p));
+			String rest = " " + Math.round(p.distanceTo(mc.player)) + "m";
+			PlayerInfo info = mc.getConnection() == null ? null : mc.getConnection().getPlayerInfo(p.getUUID());
+			if (ping.on() && info != null) rest += " " + info.getLatency() + "ms";
+
+			int a = mc.font.width(name), b = mc.font.width(hp), w = a + b + mc.font.width(rest), x = -w / 2;
+			float full = Mth.clamp(p.getHealth() / p.getMaxHealth(), 0, 1);
+			int hpColor = full > 0.6f ? 0xFF6EE7A8 : full > 0.3f ? 0xFFFFC857 : 0xFFFF5C5C;
+			g.fill(x - 3, -12, x + w + 3, 0, 0xB0101418);
+			g.fill(x - 3, -1, x - 3 + Math.round((w + 6) * full), 0, hpColor);
+			g.text(mc.font, name, x, -10, Client.FRIENDS.contains(name) ? FRIEND : 0xFFFFFFFF, true);
+			g.text(mc.font, hp, x + a, -10, hpColor, true);
+			g.text(mc.font, rest, x + a + b, -10, 0xFFA8B3C0, true);
+
+			if (!gear.on()) return;
+			List<ItemStack> items = new ArrayList<>();
+			for (EquipmentSlot s : GEAR) if (!p.getItemBySlot(s).isEmpty()) items.add(p.getItemBySlot(s));
+			int ix = -items.size() * 8;
+			for (ItemStack s : items) {
+				g.item(s, ix, -30);
+				g.itemDecorations(mc.font, s, ix, -30);
+				ix += 16;
+			}
+		}
+	}
+}

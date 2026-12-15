@@ -1,0 +1,169 @@
+package com.snowy.anarchy;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.mojang.blaze3d.platform.InputConstants;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.player.Player;
+
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
+import net.fabricmc.loader.api.FabricLoader;
+
+public final class Client implements ClientModInitializer {
+	private static final Logger LOG = LoggerFactory.getLogger("Snowy 2b2t");
+	private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("snowy2b2t.json");
+
+	static final Set<String> FRIENDS = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+
+	static final Render.PlayerEsp PLAYER_ESP = new Render.PlayerEsp();
+	static final Render.StorageEsp STORAGE_ESP = new Render.StorageEsp();
+	static final Render.Tracers TRACERS = new Render.Tracers();
+	static final Render.NameTags NAME_TAGS = new Render.NameTags();
+	static final Hud.Info INFO = new Hud.Info();
+	static final Hud.ModuleList MODULE_LIST = new Hud.ModuleList();
+
+	/** Also the order they run in each tick: staying alive comes before fighting. */
+	static final List<Module> MODULES = List.of(
+			new Survival.AutoDisconnect(), new Survival.AutoTotem(), new Survival.NoFall(), new Survival.AutoEat(),
+			new Combat.Surround(), new Combat.CrystalAura(), new Combat.KillAura(),
+			PLAYER_ESP, STORAGE_ESP, TRACERS, NAME_TAGS, new Render.Fullbright(),
+			INFO, MODULE_LIST);
+
+	private static final Set<Integer> HELD = new HashSet<>();
+	private static boolean middleHeld;
+
+	@Override
+	public void onInitializeClient() {
+		INFO.setEnabled(true);
+		MODULE_LIST.setEnabled(true);
+		load();
+		KeyMapping menu = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.snowy2b2t.menu",
+				InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT,
+				KeyMapping.Category.register(Identifier.fromNamespaceAndPath("snowy2b2t", "main"))));
+
+		ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+			if (mc.player == null || mc.level == null) return;
+			while (menu.consumeClick()) if (mc.screen == null) mc.setScreen(new ClickGui());
+			keys(mc);
+			Util.newTick();
+			for (Module m : MODULES) {
+				if (mc.player == null || mc.level == null) return; // a module may have disconnected us
+				if (m.enabled() && mc.player.isAlive()) m.tick();
+			}
+		});
+		LevelRenderEvents.END_MAIN.register(Render::world);
+		HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT,
+				Identifier.fromNamespaceAndPath("snowy2b2t", "hud"), Hud::draw);
+	}
+
+	private static void keys(Minecraft mc) {
+		for (Module m : MODULES) {
+			if (m.key < 0) continue;
+			if (!InputConstants.isKeyDown(mc.getWindow(), m.key)) HELD.remove(m.key);
+		}
+		Set<Integer> pressed = new HashSet<>();
+		for (Module m : MODULES) {
+			if (m.key < 0 || HELD.contains(m.key) || !InputConstants.isKeyDown(mc.getWindow(), m.key)) continue;
+			pressed.add(m.key);
+			if (mc.screen == null) {
+				m.setEnabled(!m.enabled());
+				mc.player.sendOverlayMessage(Component.literal(m.name + (m.enabled() ? " on" : " off")));
+				save();
+			}
+		}
+		HELD.addAll(pressed);
+
+		boolean middle = GLFW.glfwGetMouseButton(mc.getWindow().handle(), GLFW.GLFW_MOUSE_BUTTON_MIDDLE) == GLFW.GLFW_PRESS;
+		if (middle && !middleHeld && mc.screen == null) toggleFriend(mc);
+		middleHeld = middle;
+	}
+
+	private static void toggleFriend(Minecraft mc) {
+		Player best = null;
+		for (Player p : mc.level.players()) {
+			if (p != mc.player && Util.lookingAt(p.getBoundingBox(), 64) && mc.player.hasLineOfSight(p)
+					&& (best == null || p.distanceTo(mc.player) < best.distanceTo(mc.player))) best = p;
+		}
+		if (best == null) return;
+		String name = Util.name(best);
+		boolean added = FRIENDS.add(name);
+		if (!added) FRIENDS.remove(name);
+		mc.player.sendOverlayMessage(Component.literal(name + (added ? " added as a friend" : " removed from friends")));
+		save();
+	}
+
+	static void save() {
+		JsonObject root = new JsonObject(), mods = new JsonObject();
+		for (Module m : MODULES) {
+			JsonObject o = new JsonObject(), set = new JsonObject();
+			o.addProperty("on", m.enabled());
+			o.addProperty("key", m.key);
+			for (Setting s : m.settings) set.addProperty(s.name, s.get());
+			o.add("settings", set);
+			mods.add(m.name, o);
+		}
+		root.add("modules", mods);
+		JsonArray friends = new JsonArray(), menu = new JsonArray();
+		FRIENDS.forEach(friends::add);
+		for (int[] p : ClickGui.POS) {
+			menu.add(p[0]);
+			menu.add(p[1]);
+		}
+		root.add("friends", friends);
+		root.add("menu", menu);
+		try {
+			Files.writeString(FILE, new GsonBuilder().setPrettyPrinting().create().toJson(root));
+		} catch (IOException e) {
+			LOG.warn("Couldn't save settings", e);
+		}
+	}
+
+	private static void load() {
+		if (!Files.exists(FILE)) return;
+		try {
+			JsonObject root = JsonParser.parseString(Files.readString(FILE)).getAsJsonObject();
+			JsonObject mods = root.getAsJsonObject("modules");
+			for (Module m : MODULES) {
+				JsonObject o = mods.getAsJsonObject(m.name);
+				if (o == null) continue;
+				m.setEnabled(o.get("on").getAsBoolean());
+				m.key = o.get("key").getAsInt();
+				for (Setting s : m.settings) {
+					JsonElement v = o.getAsJsonObject("settings").get(s.name);
+					if (v != null) s.set(v.getAsDouble());
+				}
+			}
+			for (JsonElement e : root.getAsJsonArray("friends")) FRIENDS.add(e.getAsString());
+			JsonArray menu = root.getAsJsonArray("menu");
+			for (int i = 0; i < ClickGui.POS.length; i++) {
+				ClickGui.POS[i][0] = menu.get(i * 2).getAsInt();
+				ClickGui.POS[i][1] = menu.get(i * 2 + 1).getAsInt();
+			}
+		} catch (IOException | RuntimeException e) {
+			LOG.warn("Couldn't read settings, using defaults", e);
+		}
+	}
+}
