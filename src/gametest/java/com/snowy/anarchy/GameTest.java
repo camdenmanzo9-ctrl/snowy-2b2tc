@@ -82,8 +82,8 @@ public final class GameTest implements FabricClientGameTest {
 			check("Kill Aura", 160, mc -> zombies(mc) == 0);
 			set("Criticals", false);
 			reset();
-			cmd("give @s cooked_beef 8", "effect give @s hunger 5 200 true");
-			game.waitTicks(140);
+			cmd("give @s cooked_beef 8", "effect give @s hunger 8 200 true");
+			game.waitTicks(170);
 			cmd("effect clear @s");
 			game.waitTicks(5);
 			int hungry = food();
@@ -128,15 +128,61 @@ public final class GameTest implements FabricClientGameTest {
 			game.runOnClient(mc -> mc.player.setXRot(90));
 			set("Auto Tool", true);
 			game.getInput().holdKeyFor(o -> o.keyAttack, 6);
-			game.runOnClient(mc -> { });
+			result("Auto Tool picks the pickaxe", mc -> mc.player.getInventory().getSelectedSlot() == 1);
+			game.waitTicks(2);
 			result("Auto Tool switches back", mc -> mc.player.getInventory().getSelectedSlot() == 0);
 			set("Auto Tool", false);
+			enemy("obsidian 64");
+			check("Auto Trap", 200, mc -> around(mc, foe.blockPosition(), 0) == 4 && around(mc, foe.blockPosition(), 1) == 4
+					&& mc.level.getBlockState(foe.blockPosition().above(2)).is(Blocks.OBSIDIAN));
+			endEnemy();
+			enemy("cobweb 4");
+			check("Auto Web", 40, mc -> mc.level.getBlockState(foe.blockPosition()).is(Blocks.COBWEB));
+			endEnemy();
+			enemy("end_crystal 64");
+			check("Crystal Aura", 100, mc -> mc.player.getInventory().getItem(0).getCount() <= 61);
+			System.out.println("SNOWY crystals left " + game.computeOnClient(mc -> mc.player.getInventory().getItem(0).getCount()
+					+ ", health " + mc.player.getHealth()));
+			endEnemy();
+			enemy("respawn_anchor 16");
+			cmd("give @s glowstone 16");
+			check("Anchor Aura", 160, mc -> mc.player.getInventory().getItem(1).getCount() <= 14);
+			System.out.println("SNOWY anchors left " + game.computeOnClient(mc -> mc.player.getInventory().getItem(0).getCount()
+					+ ", glowstone " + mc.player.getInventory().getItem(1).getCount() + ", health " + mc.player.getHealth()));
+			endEnemy();
+			reset();
 			cmd("kill @s");
 			game.waitTicks(10);
 			check("Auto Respawn", 60, mc -> mc.player != null && mc.player.isAlive() && mc.screen == null);
 		}
 		System.out.println("SNOWY FAILED: " + failed);
 		if (!failed.isEmpty()) throw new AssertionError("Failed: " + failed);
+	}
+
+	private static net.minecraft.world.entity.player.Player foe;
+
+	/** A fake player three blocks away that combat modules treat as real. */
+	private void enemy(String item) {
+		reset();
+		cmd("execute at @s run fill ~-6 ~-1 ~-6 ~6 ~-1 ~6 obsidian", "give @s " + item, "give @s netherite_chestplate");
+		cmd("item replace entity @s armor.chest with netherite_chestplate", "item replace entity @s armor.legs with netherite_leggings",
+				"item replace entity @s armor.head with netherite_helmet", "item replace entity @s armor.feet with netherite_boots");
+		set("Fake Player", true);
+		game.runOnClient(mc -> {
+			foe = Client.FAKE_PLAYER.body;
+			Client.FAKE_PLAYER.body = null;
+			foe.getInventory().clearContent();
+			var at = mc.player.blockPosition().south(3);
+			foe.snapTo(at.getX() + 0.5, at.getY(), at.getZ() + 0.5, 0, 0);
+		});
+		set("Crystal Aura", false);
+		game.waitTicks(5);
+	}
+
+	private void endEnemy() {
+		game.runOnClient(mc -> Client.FAKE_PLAYER.body = foe);
+		set("Fake Player", false);
+		game.waitTicks(2);
 	}
 
 	private void reset() {
@@ -182,9 +228,13 @@ public final class GameTest implements FabricClientGameTest {
 	}
 
 	private static int around(Minecraft mc, int up) {
+		return around(mc, mc.player.blockPosition(), up);
+	}
+
+	private static int around(Minecraft mc, net.minecraft.core.BlockPos feet, int up) {
 		int n = 0;
 		for (var d : net.minecraft.core.Direction.Plane.HORIZONTAL) {
-			if (mc.level.getBlockState(mc.player.blockPosition().above(up).relative(d)).is(Blocks.OBSIDIAN)) n++;
+			if (mc.level.getBlockState(feet.above(up).relative(d)).is(Blocks.OBSIDIAN)) n++;
 		}
 		return n;
 	}

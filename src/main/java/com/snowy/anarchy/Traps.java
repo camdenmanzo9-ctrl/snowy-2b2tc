@@ -44,6 +44,12 @@ final class Traps {
 				if (!mc.level.getBlockState(p).canBeReplaced() || solid && !Util.free(p)) continue;
 				if (Util.place(p, slot)) return;
 			}
+			if (needsJump() && mc.player.onGround()) Util.tap(mc.options.keyJump);
+		}
+
+		/** True if the last block can only be reached from higher up. */
+		boolean needsJump() {
+			return false;
 		}
 
 		static List<BlockPos> onEnemy(int up) {
@@ -59,6 +65,15 @@ final class Traps {
 			if (Module.mc.level.getBlockState(feet.above(2)).canBeReplaced()) out.add(feet.relative(Direction.NORTH).above(2));
 			return out;
 		}
+
+		/** The walls are up but there's no roof. You can only see the top of a wall while jumping. */
+		static boolean roofless(BlockPos feet) {
+			if (!Module.mc.level.getBlockState(feet.above(2)).canBeReplaced()) return false;
+			for (int up = 0; up < 2; up++) for (Direction d : Direction.Plane.HORIZONTAL) {
+				if (Module.mc.level.getBlockState(feet.relative(d).above(up)).canBeReplaced()) return false;
+			}
+			return true;
+		}
 	}
 
 	static final class AutoTrap extends Placer {
@@ -71,16 +86,31 @@ final class Traps {
 			Player p = Util.nearestEnemy(5);
 			return p == null ? List.of() : cage(p.blockPosition());
 		}
+
+		@Override
+		boolean needsJump() {
+			Player p = Util.nearestEnemy(5);
+			return p != null && roofless(p.blockPosition());
+		}
 	}
 
 	static final class SelfTrap extends Placer {
+		private BlockPos feet;
+
 		SelfTrap() {
 			super("Self Trap", OBSIDIAN, true, "Boxes you in with obsidian, roof included.");
 		}
 
 		@Override
 		List<BlockPos> spots() {
-			return cage(mc.player.blockPosition());
+			// Keeps the same spot while jumping to place the roof.
+			if (feet == null || mc.player.onGround()) feet = mc.player.blockPosition();
+			return cage(feet);
+		}
+
+		@Override
+		boolean needsJump() {
+			return roofless(feet);
 		}
 	}
 
