@@ -81,6 +81,22 @@ public final class GameTest implements FabricClientGameTest {
 			set("Criticals", true);
 			check("Kill Aura", 160, mc -> zombies(mc) == 0);
 			set("Criticals", false);
+			for (boolean reach : new boolean[] {false, true}) {
+				reset();
+				cmd("give @s diamond_sword", "execute at @s run summon zombie ~ ~ ~4.6 {NoAI:1b,Silent:1b,Health:4f}");
+				game.waitTicks(10);
+				Client.REACH.hits.set(5);
+				set("Reach", reach);
+				if (reach) {
+					set("Kill Aura", true);
+					check("Reach", "Reach hits from 4.6 blocks", 120, mc -> zombies(mc) == 0);
+				} else {
+					set("Kill Aura", true);
+					game.waitTicks(40);
+					result("No hit from 4.6 blocks without Reach", mc -> zombies(mc) == 1);
+					set("Kill Aura", false);
+				}
+			}
 			reset();
 			cmd("give @s cooked_beef 8", "effect give @s hunger 8 200 true");
 			game.waitTicks(170);
@@ -180,8 +196,7 @@ public final class GameTest implements FabricClientGameTest {
 	}
 
 	private void endEnemy() {
-		game.runOnClient(mc -> Client.FAKE_PLAYER.body = foe);
-		set("Fake Player", false);
+		game.runOnClient(mc -> mc.level.removeEntity(foe.getId(), net.minecraft.world.entity.Entity.RemovalReason.DISCARDED));
 		game.waitTicks(2);
 	}
 
@@ -211,13 +226,17 @@ public final class GameTest implements FabricClientGameTest {
 	}
 
 	private void check(String name, int ticks, Predicate<Minecraft> test) {
+		check(name, name, ticks, test);
+	}
+
+	private void check(String name, String label, int ticks, Predicate<Minecraft> test) {
 		set(name, true);
 		int t = 0;
 		while (t < ticks && !game.computeOnClient(test::test)) {
 			game.waitTick();
 			t++;
 		}
-		result(name + " (" + t + " ticks)", test);
+		result(label + " (" + t + " ticks)", test);
 		set(name, false);
 	}
 

@@ -26,13 +26,13 @@ final class Combat {
 		final Setting mobs = toggle("Hostile mobs", true);
 
 		KillAura() {
-			super("Kill Aura", Category.COMBAT, "Hits the closest enemy within 3 blocks, at full charge.");
+			super("Kill Aura", Category.COMBAT, "Hits the closest enemy within 3 blocks, or further with Reach on.");
 		}
 
 		@Override
 		public void tick() {
 			if (Util.busy() || mc.player.isUsingItem()) return;
-			double range = Math.min(3, mc.player.entityInteractionRange());
+			double range = Util.hitRange();
 			LivingEntity best = null;
 			double bestDist = range;
 			for (Entity e : mc.level.entitiesForRendering()) {
@@ -88,7 +88,7 @@ final class Combat {
 		}
 
 		private boolean explode(Player target) {
-			double range = Math.min(3, mc.player.entityInteractionRange());
+			double range = Util.hitRange();
 			Entity best = null;
 			double bestDamage = 0;
 			for (Entity e : mc.level.entitiesForRendering()) {

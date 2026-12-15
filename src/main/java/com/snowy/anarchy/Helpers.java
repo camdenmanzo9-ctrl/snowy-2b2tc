@@ -317,4 +317,13 @@ final class Helpers {
 			super("Portals", Category.PLAYER, "Lets you use chat and your inventory inside Nether portals.");
 		}
 	}
+
+	static final class Reach extends Module {
+		final Setting hits = slider("Hit distance", 3.5, 3, 6, 0.1);
+		final Setting blocks = slider("Block distance", 5, 4.5, 5.5, 0.1);
+
+		Reach() {
+			super("Reach", Category.PLAYER, "Hit and build from further away. Strong anti-cheats throw out hits past 3 blocks.");
+		}
+	}
 }
