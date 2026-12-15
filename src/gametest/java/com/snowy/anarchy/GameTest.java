@@ -183,14 +183,19 @@ public final class GameTest implements FabricClientGameTest {
 			reset();
 			Vec3 ground = game.computeOnClient(mc -> mc.player.position());
 			set("Fly", true);
+			say("fly start");
 			game.getInput().holdKeyFor(o -> o.keyJump, 20);
+			say("fly after up");
 			game.getInput().holdKeyFor(o -> o.keyUp, 40);
+			say("fly after forward");
 			game.waitTicks(120);
+			say("fly after hover");
 			result("Fly goes up and forward and stays up", mc -> mc.player.getY() > ground.y + 8 && mc.player.position().distanceTo(ground) > 18);
 			set("No Fall", true);
 			setting("No Fall", "Mode", 0);
 			set("Fly", false);
 			game.waitTicks(60);
+			say("fly landed");
 			result("No damage after Fly with No Fall", mc -> mc.player.getHealth() >= 20);
 			reset();
 			String wings = "item replace entity @s armor.chest with elytra";
@@ -235,6 +240,11 @@ public final class GameTest implements FabricClientGameTest {
 		game.waitTicks(30);
 		game.runOnClient(mc -> mc.level.removeEntity(foe.getId(), net.minecraft.world.entity.Entity.RemovalReason.DISCARDED));
 		game.waitTicks(2);
+	}
+
+	private void say(String what) {
+		System.out.println("SNOWY SAY " + what + ": " + game.computeOnClient(mc -> mc.player.position() + " moving " + mc.player.getDeltaMovement()
+				+ " health " + mc.player.getHealth() + " fire " + mc.player.isOnFire() + " fall " + mc.player.fallDistance + " on " + Client.MODULES.stream().filter(Module::enabled).map(m -> m.name).toList()));
 	}
 
 	private void fly(String label, int ticks, double far, double lowest) {
