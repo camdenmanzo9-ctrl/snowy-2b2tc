@@ -33,6 +33,7 @@ import net.minecraft.world.phys.Vec3;
 public final class Util {
 	private static final Minecraft mc = Minecraft.getInstance();
 	private static final List<KeyMapping> TAPPED = new ArrayList<>();
+	private static final double[] SPOTS = {0, 0.42, -0.42};
 	private static boolean aimed;
 	/** True while a module clicks a block, so No Interact lets it through. */
 	static boolean acting;
@@ -135,9 +136,9 @@ public final class Util {
 	/** Turns to one side of a block, then clicks it. Returns false if that side can't be reached or seen. */
 	private static boolean touch(BlockPos p, Direction face, int slot) {
 		Vec3 out = new Vec3(face.getStepX(), face.getStepY(), face.getStepZ());
-		Vec3 eye = mc.player.getEyePosition(), point = Vec3.atCenterOf(p).add(out.scale(0.5));
 		double reach = mc.player.blockInteractionRange();
-		if (eye.distanceTo(point) > reach - 0.1 || !isSide(ray(eye, point.subtract(out.scale(0.01))), p, face)) return false;
+		Vec3 point = visible(p, face, out, reach - 0.1);
+		if (point == null) return false;
 		if (mc.player.pick(reach, 1, false) instanceof BlockHitResult now && isSide(now, p, face)) {
 			useOn(now, slot);
 			claim();
@@ -145,6 +146,20 @@ public final class Util {
 			aimAt(point);
 		}
 		return true;
+	}
+
+	/** A spot on this side of the block you can see: the middle if possible, otherwise nearer an edge. */
+	private static Vec3 visible(BlockPos p, Direction face, Vec3 out, double reach) {
+		Vec3 eye = mc.player.getEyePosition(), middle = Vec3.atCenterOf(p).add(out.scale(0.5));
+		for (double a : SPOTS) for (double b : SPOTS) {
+			Vec3 point = switch (face.getAxis()) {
+				case X -> middle.add(0, a, b);
+				case Y -> middle.add(a, 0, b);
+				case Z -> middle.add(b, a, 0);
+			};
+			if (eye.distanceTo(point) <= reach && isSide(ray(eye, point.subtract(out.scale(0.01))), p, face)) return point;
+		}
+		return null;
 	}
 
 	private static boolean isSide(BlockHitResult hit, BlockPos p, Direction face) {

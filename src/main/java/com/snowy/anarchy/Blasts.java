@@ -4,7 +4,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.tags.ItemTags;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BedItem;
@@ -17,9 +19,10 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.RespawnAnchorBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+
+import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 
 final class Blasts {
 	private Blasts() { }
@@ -201,9 +204,12 @@ final class Blasts {
 			super("Auto Weapon", Category.COMBAT, "Switches to your best weapon when you or Kill Aura hit something.");
 		}
 
-		@Override
-		public void tick() {
-			if (mc.screen == null && mc.options.keyAttack.isDown() && mc.hitResult instanceof EntityHitResult) pick();
+		/** Switches just before your own hits land. Kill Aura calls pick() itself. */
+		void register() {
+			AttackEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
+				if (enabled() && player == mc.player && entity instanceof LivingEntity) pick();
+				return InteractionResult.PASS;
+			});
 		}
 
 		void pick() {

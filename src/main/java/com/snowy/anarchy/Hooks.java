@@ -46,6 +46,11 @@ public final class Hooks {
 		return ready && Client.PORTALS.enabled();
 	}
 
+	/** Getting hit makes the server push you. While flying that would knock you out of the air. */
+	public static boolean ignorePush(Entity e) {
+		return ready && Client.FLY.enabled() && e == Minecraft.getInstance().player;
+	}
+
 	public static boolean hideNameTag(Entity e) {
 		return e instanceof Player && Client.NAME_TAGS.enabled();
 	}
