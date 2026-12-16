@@ -110,7 +110,8 @@ final class Look {
 		int x2 = x1 + (int) Math.round(w * s), y2 = y1 + (int) Math.round(h * s);
 		color = fade(color, alpha);
 		if (x2 <= x1 || y2 <= y1 || color >>> 24 == 0) return;
-		int r = Math.min(52, Math.min((int) Math.round(radius * s), Math.min(x2 - x1, y2 - y1) / 2));
+		// Rounds up on pills with an odd height, so the halves meet with no one-pixel strip between them.
+		int r = Math.min(52, Math.min((int) Math.round(radius * s), (Math.min(x2 - x1, y2 - y1) + 1) / 2));
 		g.pose().pushMatrix();
 		g.pose().scale(1f / s);
 		if (r < 1) {

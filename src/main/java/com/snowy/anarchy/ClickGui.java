@@ -204,6 +204,7 @@ public final class ClickGui extends Screen {
 
 	private static void toggle(GuiGraphicsExtractor g, int x, int y, double on) {
 		Look.round(g, x, y, 18, 9, 4.5, Look.mix(Look.TRACK, Look.ICE, on));
+		g.nextStratum(); // the game may reorder pieces, so this keeps the knob on top
 		Look.round(g, x + 1.5 + 9 * on, y + 1.5, 6, 6, 3, Look.mix(Look.DIM, 0xFF0E1013, on));
 	}
 
@@ -239,6 +240,7 @@ public final class ClickGui extends Screen {
 				double part = follow(s, (s.get() - s.min) / (s.max - s.min));
 				Look.round(g, x, row + 17, w, 3, 1.5, Look.TRACK);
 				Look.round(g, x, row + 17, 3 + (w - 3) * part, 3, 1.5, Look.ICE);
+				g.nextStratum();
 				Look.round(g, x + (w - 7) * part, row + 15, 7, 7, 3.5, Look.WHITE);
 			}
 		}
