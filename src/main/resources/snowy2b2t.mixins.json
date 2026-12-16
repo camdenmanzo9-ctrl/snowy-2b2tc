@@ -2,6 +2,6 @@
 	"required": true,
 	"package": "com.snowy.anarchy.mixin",
 	"compatibilityLevel": "JAVA_25",
-	"client": ["CameraMixin", "EntityMixin", "EntityRendererMixin", "FishingHookAccessor", "GameModeAccessor", "GameRendererMixin", "LevelRendererMixin", "LocalPlayerMixin", "MinecraftAccessor", "MouseHandlerMixin", "PlayerMixin", "StringDecomposerMixin"],
+	"client": ["CameraMixin", "EntityMixin", "EntityRendererMixin", "FishingHookAccessor", "GameModeAccessor", "GameRendererMixin", "LevelRendererMixin", "LivingEntityMixin", "LocalPlayerMixin", "MinecraftAccessor", "MouseHandlerMixin", "PlayerMixin", "StringDecomposerMixin"],
 	"injectors": { "defaultRequire": 1 }
 }

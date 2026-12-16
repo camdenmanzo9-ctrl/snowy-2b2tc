@@ -33,7 +33,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.fabricmc.loader.api.FabricLoader;
 
 public final class Client implements ClientModInitializer {
-	private static final Logger LOG = LoggerFactory.getLogger("Snowy 2b2t");
+	static final Logger LOG = LoggerFactory.getLogger("Snowy 2b2t");
 	private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("snowy2b2t.json");
 
 	static final Set<String> FRIENDS = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);

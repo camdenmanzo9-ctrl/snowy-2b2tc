@@ -7,6 +7,7 @@ import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
@@ -260,6 +261,7 @@ public final class GameTest implements FabricClientGameTest {
 			mc.player.setYRot(0);
 		});
 		for (String s : List.of("Player ESP", "Name Tags", "Storage ESP", "Auto Totem", "Coordinates", "Module List", "Kill Aura", "Criticals")) set(s, true);
+		hotbar();
 		for (int scale : new int[] {3, 2, 4}) {
 			game.getInput().resizeWindow(1920, 1080);
 			game.runOnClient(mc -> {
@@ -299,6 +301,33 @@ public final class GameTest implements FabricClientGameTest {
 			result("Menu closes after fading, scale " + scale, mc -> mc.screen == null);
 		}
 		for (Module m : Client.MODULES) set(m.name, false);
+	}
+
+	/** Has the fake player swap through items, pop a totem and eat a gapple. */
+	private void hotbar() {
+		var hand = net.minecraft.world.InteractionHand.MAIN_HAND;
+		var order = List.of(Items.NETHERITE_SWORD, Items.END_CRYSTAL, Items.OBSIDIAN, Items.ENDER_PEARL, Items.GOLDEN_APPLE, Items.NETHERITE_PICKAXE);
+		game.runOnClient(mc -> Client.FAKE_PLAYER.body.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, new ItemStack(Items.TOTEM_OF_UNDYING)));
+		for (var item : order) {
+			game.runOnClient(mc -> Client.FAKE_PLAYER.body.setItemInHand(hand, new ItemStack(item, item == Items.END_CRYSTAL || item == Items.OBSIDIAN ? 64 : item == Items.ENDER_PEARL ? 16 : item == Items.GOLDEN_APPLE ? 12 : 1)));
+			game.waitTicks(3);
+			if (item == Items.GOLDEN_APPLE) {
+				game.runOnClient(mc -> Client.FAKE_PLAYER.body.setItemInHand(hand, new ItemStack(item, 11)));
+				game.waitTicks(3);
+			}
+		}
+		result("Remembers every item they held", mc -> {
+			Seen.Person s = Seen.get(Client.FAKE_PLAYER.body);
+			return order.stream().allMatch(i -> s.slot(new ItemStack(i)) >= 0) && s.slot(new ItemStack(Items.TOTEM_OF_UNDYING)) >= 0;
+		});
+		result("Counts a gapple", mc -> Seen.get(Client.FAKE_PLAYER.body).gaps == 1);
+		game.runOnClient(mc -> Client.FAKE_PLAYER.body.handleEntityEvent(net.minecraft.world.entity.EntityEvent.PROTECTED_FROM_DEATH));
+		result("Counts a totem pop", mc -> Seen.get(Client.FAKE_PLAYER.body).pops == 1);
+		game.runOnClient(mc -> {
+			Seen.Person s = Seen.get(Client.FAKE_PLAYER.body);
+			s.at[s.slot(new ItemStack(Items.ENDER_PEARL))] -= 2 * 86400000L;
+			s.at[s.slot(new ItemStack(Items.OBSIDIAN))] -= 12 * 60000L;
+		});
 	}
 
 	static Module find(String name) {
