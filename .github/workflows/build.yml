@@ -18,32 +18,10 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq x11-utils xdotool xvfb libgl1-mesa-dri libglx-mesa0
       - run: chmod +x ./gradlew; for i in 1 2 3 4; do ./gradlew gametestClasses --no-configuration-cache && break; sleep 45; done
       - run: xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew --no-daemon runClientGameTest --no-configuration-cache
-      - name: real typing
-        if: always()
-        run: |
-          cat > /tmp/type.sh <<'S'
-          echo "display $DISPLAY"
-          ./gradlew --no-daemon runTyping --no-configuration-cache > /tmp/typing.log 2>&1 &
-          for i in $(seq 150); do grep -q "TYPING READY" /tmp/typing.log && break; sleep 1; done
-          sleep 3
-          for P in $(pgrep java); do tr '\0' '\n' < /proc/$P/environ | grep -E '^(DISPLAY|XAUTHORITY)=' | tr '\n' ' '; echo " pid $P"; done
-          P=$(pgrep -n java); export $(tr '\0' '\n' < /proc/$P/environ | grep -E '^(DISPLAY|XAUTHORITY)=' | xargs)
-          ls /tmp/.X11-unix; echo "now on $DISPLAY"
-          for D in $(ls /tmp/.X11-unix | sed 's/X/:/'); do echo "screen $D"; DISPLAY=$D xwininfo -root -children | grep -E '^ +0x' && export DISPLAY=$D; done
-          W=$(xwininfo -root -children | grep -E "^ +0x" | grep -vE " 1x1\+| 10x10\+" | head -1 | awk '{print $1}'); echo "window $W"
-          for round in 1 2; do
-            xdotool windowfocus $W; sleep 1
-            for k in e l y t r a; do xdotool key $k; sleep 0.3; done
-            sleep 18
-          done
-          wait
-          S
-          timeout 400 xvfb-run -a -s "-screen 0 1280x720x24" bash /tmp/type.sh || true
-          grep SNOWY /tmp/typing.log || tail -30 /tmp/typing.log
       - name: save screenshots
         if: always()
         run: |
-          mkdir -p /tmp/shots && find . -name '*.png' -path '*screenshots*' -exec cp {} /tmp/shots/ \;
+          mkdir -p /tmp/shots && find / -name '*.png' -newer gradlew -not -path '/proc/*' -size +20k 2>/dev/null | grep -v gradle | head -5; find . -name '*.png' -path '*screenshots*' -exec cp {} /tmp/shots/ \;
           ls -la /tmp/shots
           cd /tmp/shots && git init -q -b game-test-shots && git add -A
           git -c user.name=Claude -c user.email=noreply@anthropic.com commit -qm "Test screenshots"
