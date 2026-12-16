@@ -105,26 +105,31 @@ final class Look {
 	 */
 	static void round(GuiGraphicsExtractor g, double x, double y, double w, double h, double radius, int color) {
 		int s = scale();
-		int x1 = (int) Math.round(x * s), y1 = (int) Math.round(y * s), x2 = (int) Math.round((x + w) * s), y2 = (int) Math.round((y + h) * s);
+		// Sizes are rounded on their own, so a circle stays a perfect circle wherever it sits.
+		int x1 = (int) Math.round(x * s), y1 = (int) Math.round(y * s);
+		int x2 = x1 + (int) Math.round(w * s), y2 = y1 + (int) Math.round(h * s);
 		color = fade(color, alpha);
 		if (x2 <= x1 || y2 <= y1 || color >>> 24 == 0) return;
 		int r = Math.min(52, Math.min((int) Math.round(radius * s), Math.min(x2 - x1, y2 - y1) / 2));
 		g.pose().pushMatrix();
 		g.pose().scale(1f / s);
 		if (r < 1) {
-			g.fill(x1, y1, x2, y2, color);
+			solid(g, x1, y1, x2, y2, color);
 		} else {
 			corner(g, x1, y1, r, 0, 0, color);
 			corner(g, x2 - r, y1, r, 1, 0, color);
 			corner(g, x1, y2 - r, r, 0, 1, color);
 			corner(g, x2 - r, y2 - r, r, 1, 1, color);
-			if (x2 - x1 > 2 * r) {
-				g.fill(x1 + r, y1, x2 - r, y1 + r, color);
-				g.fill(x1 + r, y2 - r, x2 - r, y2, color);
-			}
-			if (y2 - y1 > 2 * r) g.fill(x1, y1 + r, x2, y2 - r, color);
+			solid(g, x1 + r, y1, x2 - r, y1 + r, color);
+			solid(g, x1 + r, y2 - r, x2 - r, y2, color);
+			solid(g, x1, y1 + r, x2, y2 - r, color);
 		}
 		g.pose().popMatrix();
+	}
+
+	/** A plain part of a shape, from the middle of the biggest circle. Using one picture keeps the parts in order. */
+	private static void solid(GuiGraphicsExtractor g, int x1, int y1, int x2, int y2, int color) {
+		if (x2 > x1 && y2 > y1) g.blit(RenderPipelines.GUI_TEXTURED, ROUND, x1, y1, 364, 676, x2 - x1, y2 - y1, 1, 1, 832, 728, color);
 	}
 
 	private static void corner(GuiGraphicsExtractor g, int x, int y, int r, int right, int bottom, int color) {
