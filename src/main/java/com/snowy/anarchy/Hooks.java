@@ -51,6 +51,11 @@ public final class Hooks {
 		return ready && Client.FLY.enabled() && e == Minecraft.getInstance().player;
 	}
 
+	public static void totemPopped(Entity e) {
+		var mc = Minecraft.getInstance();
+		if (ready && e instanceof Player p && p != mc.player && p.level() == mc.level && Client.NAME_TAGS.enabled()) Seen.popped(p);
+	}
+
 	public static boolean hideNameTag(Entity e) {
 		return e instanceof Player && Client.NAME_TAGS.enabled();
 	}

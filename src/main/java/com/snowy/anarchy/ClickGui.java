@@ -163,10 +163,11 @@ public final class ClickGui extends Screen {
 		Look.text(g, Look.SEARCH, x + 6, y + PAD + 8, Look.DIM, Look.Type.ICONS);
 		boolean blink = System.currentTimeMillis() / 500 % 2 == 0;
 		Look.text(g, search.isEmpty() ? "Type to search" : search, x + 22, y + PAD + 6, search.isEmpty() ? Look.DIM : Look.WHITE, Look.Type.TEXT);
-		if (!search.isEmpty() && blink) {
-			int end = x + 23 + Look.width(search, Look.Type.TEXT);
+		if (blink) {
+			int end = x + (search.isEmpty() ? 20 : 23 + Look.width(search, Look.Type.TEXT));
 			Look.fill(g, end, y + PAD + 5, end + 1, y + PAD + 15, Look.ICE);
 		}
+
 
 		List<Module> list = list();
 		int from = y + LIST_TOP, to = from + listHeight();

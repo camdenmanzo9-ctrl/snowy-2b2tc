@@ -193,13 +193,22 @@ final class Render {
 	static final class NameTags extends Module {
 		private static final EquipmentSlot[] GEAR = {EquipmentSlot.MAINHAND, EquipmentSlot.HEAD, EquipmentSlot.CHEST,
 				EquipmentSlot.LEGS, EquipmentSlot.FEET, EquipmentSlot.OFFHAND};
+		/** Items not held for this long look faded. */
+		private static final long OLD = 5 * 60 * 1000;
 		final Setting scale = slider("Size", 1, 0.5, 2, 0.1);
 		final Setting gear = toggle("Armor + items", true);
 		final Setting ping = toggle("Ping", true);
+		final Setting remember = toggle("Remember items", true);
+		final Setting range = slider("Hotbar range", 64, 8, 128, 8);
 		private final Matrix4f matrix = new Matrix4f();
 
 		NameTags() {
 			super("Name Tags", Category.RENDER, "Name, health, distance, ping and gear above players, through walls.");
+		}
+
+		@Override
+		public void tick() {
+			if (remember.on()) Seen.tick();
 		}
 
 		/** Saved by GameRendererMixin each frame so tags line up with the world. */
@@ -232,6 +241,10 @@ final class Render {
 			PlayerInfo info = mc.getConnection() == null ? null : mc.getConnection().getPlayerInfo(p.getUUID());
 			if (ping.on() && info != null) rest += "  " + info.getLatency() + "ms";
 
+			Seen.Person seen = remember.on() ? Seen.get(p) : null;
+			if (seen != null && seen.pops > 0) rest += "  " + seen.pops + (seen.pops == 1 ? " pop" : " pops");
+			if (seen != null && seen.gaps > 0) rest += "  " + seen.gaps + (seen.gaps == 1 ? " gap" : " gaps");
+
 			int a = Look.width(name, Look.Type.BOLD), b = Look.width(hp, Look.Type.BOLD);
 			int w = a + b + Look.width(rest, Look.Type.TEXT), x = -w / 2;
 			float full = Mth.clamp(p.getHealth() / p.getMaxHealth(), 0, 1);
@@ -243,14 +256,37 @@ final class Render {
 			Look.text(g, hp, x + a, -14, hpColor, Look.Type.BOLD);
 			Look.text(g, rest, x + a + b, -14, Look.TEXT, Look.Type.TEXT);
 
+			boolean bar = seen != null && seen.newest() > 0 && p.distanceTo(mc.player) <= range.get();
+			if (bar) hotbar(g, p, seen);
 			if (!gear.on()) return;
 			List<ItemStack> items = new ArrayList<>();
-			for (EquipmentSlot s : GEAR) if (!p.getItemBySlot(s).isEmpty()) items.add(p.getItemBySlot(s));
-			int ix = -items.size() * 8;
+			for (EquipmentSlot s : GEAR) if ((!bar || s.isArmor()) && !p.getItemBySlot(s).isEmpty()) items.add(p.getItemBySlot(s));
+			int ix = -items.size() * 8, iy = bar ? -59 : -35;
 			for (ItemStack s : items) {
-				g.item(s, ix, -35);
-				g.itemDecorations(mc.font, s, ix, -35);
+				g.item(s, ix, iy);
+				g.itemDecorations(mc.font, s, ix, iy);
 				ix += 16;
+			}
+		}
+
+		/** Everything we've seen them hold. Blue is their main hand, green their offhand. */
+		private void hotbar(GuiGraphicsExtractor g, Player p, Seen.Person seen) {
+			long now = System.currentTimeMillis();
+			int x = -Seen.SLOTS * 10, y = -41;
+			Look.round(g, x - 2, y - 1, Seen.SLOTS * 20 + 4, 22, 5, Look.OVERLAY);
+			for (int i = 0; i < Seen.SLOTS; i++, x += 20) {
+				ItemStack s = seen.items[i];
+				boolean main = s != null && p.getMainHandItem().is(s.getItem()), off = s != null && p.getOffhandItem().is(s.getItem());
+				if (main || off) Look.round(g, x, y, 20, 20, 4, main ? Look.ICE : Look.GOOD);
+				Look.round(g, x + 1, y + 1, 18, 18, 3, Look.RAISED);
+				if (s == null) continue;
+				g.item(s, x + 2, y + 2);
+				g.itemDecorations(mc.font, s, x + 2, y + 2);
+				if (now - seen.at[i] > OLD) {
+					Look.round(g, x + 1, y + 1, 18, 18, 3, 0xA01B2027);
+					String ago = Seen.ago(seen.at[i]);
+					Look.text(g, ago, x + 10 - Look.width(ago, Look.Type.BOLD) / 2, y + 6, Look.WHITE, Look.Type.BOLD);
+				}
 			}
 		}
 	}

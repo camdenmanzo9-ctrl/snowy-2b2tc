@@ -5,6 +5,7 @@ import java.util.List;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FontDescription;
 import net.minecraft.network.chat.Style;
@@ -30,6 +31,7 @@ final class Look {
 		}
 	}
 
+	private static final Identifier ROUND = Identifier.fromNamespaceAndPath("snowy2b2t", "textures/round.png");
 	static final String SNOWFLAKE = "", SEARCH = "";
 	private static final String[] CATEGORY_ICONS = {"", "", "", ""};
 
@@ -97,28 +99,41 @@ final class Look {
 		return out;
 	}
 
-	/** A smooth rounded box. Drawn in real screen pixels, so corners don't look blocky. */
+	/**
+	 * A smooth rounded box, drawn in real screen pixels so corners don't look blocky. The corners come
+	 * from round.png, which holds a circle of every radius from 1 to 52 pixels, 8 to a row.
+	 */
 	static void round(GuiGraphicsExtractor g, double x, double y, double w, double h, double radius, int color) {
 		int s = scale();
-		int x1 = (int) Math.round(x * s), y1 = (int) Math.round(y * s), x2 = (int) Math.round((x + w) * s), y2 = (int) Math.round((y + h) * s);
-		int r = (int) Math.round(Math.min(radius * s, Math.min(x2 - x1, y2 - y1) / 2.0));
+		// Sizes are rounded on their own, so a circle stays a perfect circle wherever it sits.
+		int x1 = (int) Math.round(x * s), y1 = (int) Math.round(y * s);
+		int x2 = x1 + (int) Math.round(w * s), y2 = y1 + (int) Math.round(h * s);
 		color = fade(color, alpha);
 		if (x2 <= x1 || y2 <= y1 || color >>> 24 == 0) return;
+		int r = Math.min(52, Math.min((int) Math.round(radius * s), Math.min(x2 - x1, y2 - y1) / 2));
 		g.pose().pushMatrix();
 		g.pose().scale(1f / s);
-		g.fill(x1, y1 + r, x2, y2 - r, color);
-		for (int i = 0; i < r; i++) {
-			double up = r - i - 0.5, in = r - Math.sqrt(r * r - up * up);
-			int solid = (int) Math.ceil(in);
-			int edge = fade(color, solid - in);
-			for (int row : new int[] {y1 + i, y2 - 1 - i}) {
-				g.fill(x1 + solid, row, x2 - solid, row + 1, color);
-				if (solid > 0) {
-					g.fill(x1 + solid - 1, row, x1 + solid, row + 1, edge);
-					g.fill(x2 - solid, row, x2 - solid + 1, row + 1, edge);
-				}
-			}
+		if (r < 1) {
+			solid(g, x1, y1, x2, y2, color);
+		} else {
+			corner(g, x1, y1, r, 0, 0, color);
+			corner(g, x2 - r, y1, r, 1, 0, color);
+			corner(g, x1, y2 - r, r, 0, 1, color);
+			corner(g, x2 - r, y2 - r, r, 1, 1, color);
+			solid(g, x1 + r, y1, x2 - r, y1 + r, color);
+			solid(g, x1 + r, y2 - r, x2 - r, y2, color);
+			solid(g, x1, y1 + r, x2, y2 - r, color);
 		}
 		g.pose().popMatrix();
+	}
+
+	/** A plain part of a shape, from the middle of the biggest circle. Using one picture keeps the parts in order. */
+	private static void solid(GuiGraphicsExtractor g, int x1, int y1, int x2, int y2, int color) {
+		if (x2 > x1 && y2 > y1) g.blit(RenderPipelines.GUI_TEXTURED, ROUND, x1, y1, 364, 676, x2 - x1, y2 - y1, 1, 1, 832, 728, color);
+	}
+
+	private static void corner(GuiGraphicsExtractor g, int x, int y, int r, int right, int bottom, int color) {
+		int cell = r - 1;
+		g.blit(RenderPipelines.GUI_TEXTURED, ROUND, x, y, cell % 8 * 104 + right * r, cell / 8 * 104 + bottom * r, r, r, 832, 728, color);
 	}
 }
