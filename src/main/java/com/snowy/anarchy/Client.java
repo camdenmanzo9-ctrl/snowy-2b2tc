@@ -54,6 +54,17 @@ public final class Client implements ClientModInitializer {
 	static final Render.StorageEsp STORAGE_ESP = new Render.StorageEsp();
 	static final Render.Tracers TRACERS = new Render.Tracers();
 	static final Render.NameTags NAME_TAGS = new Render.NameTags();
+	static final Visuals.Crosshair CROSSHAIR = new Visuals.Crosshair();
+	static final Visuals.HitEffects HIT_EFFECTS = new Visuals.HitEffects();
+	static final Visuals.HitColor HIT_COLOR = new Visuals.HitColor();
+	static final Visuals.HandView HAND_VIEW = new Visuals.HandView();
+	static final Visuals.BlockOutline BLOCK_OUTLINE = new Visuals.BlockOutline();
+	static final Visuals.Sky SKY = new Visuals.Sky();
+	static final Visuals.PlayerGlow PLAYER_GLOW = new Visuals.PlayerGlow();
+	static final Visuals.Trails TRAILS = new Visuals.Trails();
+	static final Visuals.SmoothCamera SMOOTH_CAMERA = new Visuals.SmoothCamera();
+	static final Visuals.Zoom ZOOM = new Visuals.Zoom();
+	static final DropperResults DROPPER_RESULTS = new DropperResults();
 	static final Hud.Info INFO = new Hud.Info();
 	static final Hud.ModuleList MODULE_LIST = new Hud.ModuleList();
 
@@ -72,6 +83,8 @@ public final class Client implements ClientModInitializer {
 			new Helpers.AutoClicker(), new Helpers.AutoFish(), new Helpers.BreakDelay(), new Helpers.FastUse(),
 			new Helpers.Rotation(), FAKE_PLAYER, MIDDLE_CLICK, NAME_PROTECT, NO_INTERACT, NO_MINING_TRACE, PORTALS, REACH,
 			PLAYER_ESP, STORAGE_ESP, TRACERS, NAME_TAGS, FREECAM, new Render.Fullbright(),
+			CROSSHAIR, HIT_EFFECTS, HIT_COLOR, HAND_VIEW, BLOCK_OUTLINE, SKY, PLAYER_GLOW, TRAILS, new Visuals.Theme(),
+			SMOOTH_CAMERA, ZOOM, DROPPER_RESULTS,
 			INFO, MODULE_LIST);
 
 	private static final Set<Integer> HELD = new HashSet<>();
@@ -98,8 +111,15 @@ public final class Client implements ClientModInitializer {
 		});
 		NO_INTERACT.register();
 		AUTO_WEAPON.register();
+		HIT_EFFECTS.register();
 		Hooks.ready = true;
 		LevelRenderEvents.END_MAIN.register(Render::world);
+		LevelRenderEvents.END_MAIN.register(Visuals::world);
+		LevelRenderEvents.BEFORE_BLOCK_OUTLINE.register(BLOCK_OUTLINE::draw);
+		HudElementRegistry.replaceElement(VanillaHudElements.CROSSHAIR, normal -> (g, time) -> {
+			if (CROSSHAIR.enabled()) CROSSHAIR.draw(g);
+			else normal.extractRenderState(g, time);
+		});
 		HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT,
 				Identifier.fromNamespaceAndPath("snowy2b2t", "hud"), Hud::draw);
 	}
@@ -111,7 +131,7 @@ public final class Client implements ClientModInitializer {
 		}
 		Set<Integer> pressed = new HashSet<>();
 		for (Module m : MODULES) {
-			if (m.key < 0 || HELD.contains(m.key) || !InputConstants.isKeyDown(mc.getWindow(), m.key)) continue;
+			if (m.holds() || m.key < 0 || HELD.contains(m.key) || !InputConstants.isKeyDown(mc.getWindow(), m.key)) continue;
 			pressed.add(m.key);
 			if (mc.screen == null) {
 				m.setEnabled(!m.enabled());

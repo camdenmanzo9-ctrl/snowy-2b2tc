@@ -35,7 +35,11 @@ public final class ClickGui extends Screen {
 	private final Map<Object, Double> slides = new HashMap<>();
 	private String search = "";
 	private double scroll, shown;
+	/** The same for the settings side, when there are more than fit. */
+	private double setScroll, setShown;
 	private Setting sliding;
+	/** Which of a color's two bars is being dragged. */
+	private boolean shadeBar;
 	private Module binding;
 	private long last = System.nanoTime();
 	private double step;
@@ -112,6 +116,8 @@ public final class ClickGui extends Screen {
 		last = now;
 		scroll = Math.max(0, Math.min(maxScroll(), scroll));
 		shown += (scroll - shown) * step;
+		setScroll = Math.max(0, Math.min(maxSetScroll(), setScroll));
+		setShown += (setScroll - setShown) * step;
 
 		int x = left(), y = top();
 		Look.alpha = open;
@@ -210,13 +216,23 @@ public final class ClickGui extends Screen {
 
 	/** Where each setting starts, in order, with the key row last. */
 	private int settingY(int index) {
-		int y = top() + 32 + Look.wrap(selected.description, SET - 24).size() * 10 + 8;
+		int y = settingsTop() - (int) Math.round(setShown);
 		for (int i = 0; i < index; i++) y += rowHeight(selected.settings.get(i));
 		return index == selected.settings.size() ? y + 6 : y;
 	}
 
+	private int settingsTop() {
+		return top() + 32 + Look.wrap(selected.description, SET - 24).size() * 10 + 8;
+	}
+
+	private double maxSetScroll() {
+		int tall = 24;
+		for (Setting s : selected.settings) tall += rowHeight(s);
+		return Math.max(0, tall - (top() + H - 6 - settingsTop()));
+	}
+
 	private static int rowHeight(Setting s) {
-		return s.isSwitch() || s.isChoice() ? 18 : 26;
+		return s.isColor() ? 39 : s.isSwitch() || s.isChoice() ? 18 : 26;
 	}
 
 	private void settings(GuiGraphicsExtractor g, int x, int y, int mx, int my) {
@@ -227,12 +243,18 @@ public final class ClickGui extends Screen {
 			Look.text(g, s, x, line, Look.DIM, Look.Type.TEXT);
 			line += 10;
 		}
+		int from = settingsTop(), to = top() + H - 6;
+		if (my < from || my >= to) my = -1000;
+		g.enableScissor(x - 4, from, x + w + 4, to);
 		for (int i = 0; i < selected.settings.size(); i++) {
 			Setting s = selected.settings.get(i);
 			int row = settingY(i);
+			if (row + rowHeight(s) <= from || row >= to) continue;
 			Look.text(g, s.name, x, row + 4, Look.TEXT, Look.Type.TEXT);
 			if (s.isSwitch()) {
 				toggle(g, x + w - 18, row + 4, ease(s, s.on()));
+			} else if (s.isColor()) {
+				colorBars(g, s, x, row, w);
 			} else if (s.isChoice()) {
 				chip(g, s.text(), x + w, row, in(mx, my, x, row, w, 18), Look.ICE);
 			} else {
@@ -249,6 +271,28 @@ public final class ClickGui extends Screen {
 		Look.text(g, "Key", x, row + 5, Look.TEXT, Look.Type.TEXT);
 		boolean waiting = binding == selected;
 		chip(g, waiting ? "Press a key" : keyName(selected.key), x + w, row + 1, in(mx, my, x, row, w, 18), waiting ? Look.ICE : Look.WHITE);
+		g.disableScissor();
+		if (maxSetScroll() > 0) {
+			double room = to - from, size = room * room / (room + maxSetScroll());
+			Look.round(g, x + w + 6, from + (room - size) * setShown / maxSetScroll(), 2, size, 1, Look.TRACK);
+		}
+	}
+
+	/** One bar picks the color, the other goes from white through it to black. */
+	private static void colorBars(GuiGraphicsExtractor g, Setting s, int x, int row, int w) {
+		Look.round(g, x + w - 18, row + 4, 18, 9, 4.5, Look.LINE);
+		Look.round(g, x + w - 17, row + 5, 16, 7, 3.5, s.rgb());
+		for (int i = 0; i < w; i += 2) {
+			double at = i / (w - 2.0);
+			Look.fill(g, x + i, row + 18, x + i + 2, row + 23, Setting.rgb(at, 0.5));
+			Look.fill(g, x + i, row + 28, x + i + 2, row + 33, Setting.rgb(s.hue(), at));
+		}
+		g.nextStratum();
+		Look.round(g, x + (w - 7) * s.hue(), row + 17, 7, 7, 3.5, Look.WHITE);
+		Look.round(g, x + (w - 7) * s.shade(), row + 27, 7, 7, 3.5, Look.WHITE);
+		g.nextStratum();
+		Look.round(g, x + (w - 7) * s.hue() + 1.5, row + 18.5, 4, 4, 2, Setting.rgb(s.hue(), 0.5));
+		Look.round(g, x + (w - 7) * s.shade() + 1.5, row + 28.5, 4, 4, 2, s.rgb());
 	}
 
 	private static void chip(GuiGraphicsExtractor g, String s, int right, int y, boolean over, int color) {
@@ -295,6 +339,7 @@ public final class ClickGui extends Screen {
 			return true;
 		}
 		int sx = x + W - SET + 12, sw = SET - 24;
+		if (my < settingsTop() || my >= y + H - 6) return false;
 		for (int i = 0; i < selected.settings.size(); i++) {
 			Setting s = selected.settings.get(i);
 			if (!in(mx, my, sx - 4, settingY(i), sw + 8, rowHeight(s))) continue;
@@ -302,6 +347,7 @@ public final class ClickGui extends Screen {
 				s.next();
 			} else {
 				sliding = s;
+				shadeBar = my >= settingY(i) + 25.5;
 				slide(mx);
 			}
 			return true;
@@ -315,6 +361,10 @@ public final class ClickGui extends Screen {
 
 	private void slide(double mx) {
 		double part = (mx - (left() + W - SET + 12) - 3.5) / (SET - 24 - 7);
+		if (sliding.isColor()) {
+			sliding.setColor(shadeBar ? sliding.hue() : part, shadeBar ? part : sliding.shade());
+			return;
+		}
 		sliding.set(sliding.min + (sliding.max - sliding.min) * part);
 	}
 
@@ -327,7 +377,8 @@ public final class ClickGui extends Screen {
 
 	@Override
 	public boolean mouseScrolled(double mx, double my, double sideways, double amount) {
-		scroll = Math.max(0, Math.min(maxScroll(), scroll - amount * ROW * 2));
+		if (mx >= left() + W - SET) setScroll = Math.max(0, Math.min(maxSetScroll(), setScroll - amount * ROW * 2));
+		else scroll = Math.max(0, Math.min(maxScroll(), scroll - amount * ROW * 2));
 		return true;
 	}
 
@@ -360,7 +411,7 @@ public final class ClickGui extends Screen {
 	}
 
 	private void select(Module m) {
-		if (m != selected) panel = 0;
+		if (m != selected) panel = setScroll = setShown = 0;
 		selected = m;
 	}
 

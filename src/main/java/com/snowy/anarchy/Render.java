@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+import com.mojang.blaze3d.pipeline.DepthStencilState;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -43,6 +44,17 @@ final class Render {
 					.withLocation(Identifier.fromNamespaceAndPath("snowy2b2t", "pipeline/lines"))
 					.withDepthStencilState(Optional.empty())
 					.build());
+	private static final RenderPipeline FILL_PIPELINE = RenderPipelines.register(
+			RenderPipeline.builder(RenderPipelines.DEBUG_FILLED_SNIPPET)
+					.withLocation(Identifier.fromNamespaceAndPath("snowy2b2t", "pipeline/fill"))
+					.withDepthStencilState(DepthStencilState.DEFAULT).withCull(false).build());
+	private static final RenderPipeline SEE_FILL_PIPELINE = RenderPipelines.register(
+			RenderPipeline.builder(RenderPipelines.DEBUG_FILLED_SNIPPET)
+					.withLocation(Identifier.fromNamespaceAndPath("snowy2b2t", "pipeline/see_fill"))
+					.withDepthStencilState(Optional.empty()).withCull(false).build());
+	/** See-through sides. The second one also shows through blocks. */
+	static final RenderType FILL = RenderType.create("snowy2b2t:fill", RenderSetup.builder(FILL_PIPELINE).createRenderSetup());
+	static final RenderType SEE_FILL = RenderType.create("snowy2b2t:see_fill", RenderSetup.builder(SEE_FILL_PIPELINE).createRenderSetup());
 	private static final RenderType LINES = RenderType.create("snowy2b2t:lines",
 			RenderSetup.builder(PIPELINE).createRenderSetup());
 
@@ -100,15 +112,29 @@ final class Render {
 		}
 	}
 
-	private static void line(PoseStack.Pose pose, VertexConsumer out, Vec3 a, Vec3 b, int color) {
-		Vec3 n = b.subtract(a).normalize();
-		vertex(pose, out, a, n, color);
-		vertex(pose, out, b, n, color);
+	static void line(PoseStack.Pose pose, VertexConsumer out, Vec3 a, Vec3 b, int color) {
+		line(pose, out, a, b, color, color, 2);
 	}
 
-	private static void vertex(PoseStack.Pose pose, VertexConsumer out, Vec3 v, Vec3 n, int color) {
+	/** Fades from one color to the other. */
+	static void line(PoseStack.Pose pose, VertexConsumer out, Vec3 a, Vec3 b, int from, int to, float width) {
+		Vec3 n = b.subtract(a).normalize();
+		vertex(pose, out, a, n, from, width);
+		vertex(pose, out, b, n, to, width);
+	}
+
+	static void sides(PoseStack.Pose pose, VertexConsumer out, AABB b, int color) {
+		float x1 = (float) b.minX, y1 = (float) b.minY, z1 = (float) b.minZ, x2 = (float) b.maxX, y2 = (float) b.maxY, z2 = (float) b.maxZ;
+		float[][] all = {
+				{x1, y1, z1, x2, y1, z1, x2, y1, z2, x1, y1, z2}, {x1, y2, z1, x1, y2, z2, x2, y2, z2, x2, y2, z1},
+				{x1, y1, z1, x1, y2, z1, x2, y2, z1, x2, y1, z1}, {x1, y1, z2, x2, y1, z2, x2, y2, z2, x1, y2, z2},
+				{x1, y1, z1, x1, y1, z2, x1, y2, z2, x1, y2, z1}, {x2, y1, z1, x2, y2, z1, x2, y2, z2, x2, y1, z2}};
+		for (float[] q : all) for (int i = 0; i < 12; i += 3) out.addVertex(pose, q[i], q[i + 1], q[i + 2]).setColor(color);
+	}
+
+	private static void vertex(PoseStack.Pose pose, VertexConsumer out, Vec3 v, Vec3 n, int color, float width) {
 		out.addVertex(pose, (float) v.x, (float) v.y, (float) v.z).setColor(color)
-				.setNormal(pose, (float) n.x, (float) n.y, (float) n.z).setLineWidth(2);
+				.setNormal(pose, (float) n.x, (float) n.y, (float) n.z).setLineWidth(width);
 	}
 
 	static final class PlayerEsp extends Module {
