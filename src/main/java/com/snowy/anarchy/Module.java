@@ -6,7 +6,7 @@ import java.util.List;
 import net.minecraft.client.Minecraft;
 
 public abstract class Module {
-	public enum Category { COMBAT, PLAYER, RENDER, HUD }
+	public enum Category { COMBAT, PLAYER, RENDER, VISUALS, HUD }
 
 	protected static final Minecraft mc = Minecraft.getInstance();
 
@@ -35,6 +35,13 @@ public abstract class Module {
 		return s;
 	}
 
+	/** Hue goes from 0 to 360. Shade goes from white (0) through the full color (50) to black (100). */
+	protected Setting color(String name, int hue, int shade) {
+		Setting s = Setting.color(name, hue, shade);
+		settings.add(s);
+		return s;
+	}
+
 	protected Setting choice(String name, String... choices) {
 		Setting s = new Setting(name, choices);
 		settings.add(s);
@@ -55,6 +62,11 @@ public abstract class Module {
 
 	/** Runs once per game tick while enabled and in a world. */
 	public void tick() { }
+
+	/** True if its key is held to use it, instead of turning it on and off. */
+	public boolean holds() {
+		return false;
+	}
 
 	/** True if it should also run on the death screen. */
 	public boolean runsDead() {

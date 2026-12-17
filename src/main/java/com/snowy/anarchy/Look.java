@@ -14,8 +14,12 @@ import net.minecraft.resources.Identifier;
 /** Colors, fonts and shapes shared by the menu and everything drawn on screen. */
 final class Look {
 	static final int PANEL = 0xF50E1013, RAISED = 0xFF1B2027, HOVER = 0xFF161A20, LINE = 0xFF252A31, TRACK = 0xFF2B313A;
-	static final int WHITE = 0xFFFFFFFF, TEXT = 0xFFA9B2BC, DIM = 0xFF7C8793, ICE = 0xFF8FD3FF, GOOD = 0xFF7FE0AE, WARN = 0xFFFFC857,
+	static final int WHITE = 0xFFFFFFFF, TEXT = 0xFFA9B2BC, DIM = 0xFF7C8793, GOOD = 0xFF7FE0AE, WARN = 0xFFFFC857,
 			BAD = 0xFFFF6B6B, OVERLAY = 0xC80E1013;
+
+	/** The accent color. The Theme module changes it. */
+	static final int NORMAL_ICE = 0xFF8FD3FF;
+	static int ICE = NORMAL_ICE;
 
 	/** Each font has three sharpness levels, matched to the GUI scale. */
 	enum Type {
@@ -33,7 +37,7 @@ final class Look {
 
 	private static final Identifier ROUND = Identifier.fromNamespaceAndPath("snowy2b2t", "textures/round.png");
 	static final String SNOWFLAKE = "", SEARCH = "";
-	private static final String[] CATEGORY_ICONS = {"", "", "", ""};
+	private static final String[] CATEGORY_ICONS = {"", "", "", "\uEB01", ""};
 
 	/** Everything drawn gets multiplied by this, so the menu can fade as one piece. */
 	static double alpha = 1;

@@ -14,9 +14,11 @@ final class Hud {
 	static void draw(GuiGraphicsExtractor g, DeltaTracker time) {
 		var mc = Module.mc;
 		if (mc.player == null || mc.level == null || mc.options.hideGui) return;
+		if (Client.HIT_EFFECTS.enabled()) Client.HIT_EFFECTS.draw(g);
 		if (Client.NAME_TAGS.enabled()) Client.NAME_TAGS.draw(g);
 		if (Client.INFO.enabled()) Client.INFO.draw(g);
 		if (Client.MODULE_LIST.enabled()) Client.MODULE_LIST.draw(g);
+		if (Client.DROPPER_RESULTS.enabled()) Client.DROPPER_RESULTS.draw(g);
 	}
 
 	static final class Info extends Module {
@@ -68,7 +70,7 @@ final class Hud {
 		void draw(GuiGraphicsExtractor g) {
 			int y = 5;
 			for (Module m : Client.MODULES) {
-				if (!m.enabled() || m.category == Category.HUD) continue;
+				if (!m.enabled() || m.category == Category.HUD || m.category == Category.VISUALS) continue;
 				int w = Look.width(m.name, Look.Type.TEXT) + 10;
 				g.fill(g.guiWidth() - w - 2, y, g.guiWidth() - 2, y + 12, Look.OVERLAY);
 				g.fill(g.guiWidth() - 2, y, g.guiWidth(), y + 12, Look.ICE);

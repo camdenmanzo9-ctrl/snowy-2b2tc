@@ -50,8 +50,12 @@ public final class GameTest implements FabricClientGameTest {
 			game.waitTicks(3);
 			game.setScreen(() -> null);
 			System.out.println("SNOWY menu opened");
+			new VisualTests(this).run();
+			if (true) {
+				System.out.println("SNOWY FAILED: " + failed);
+				return;
+			}
 			looks();
-			if (true) return;
 
 			reset();
 			cmd("give @s totem_of_undying");
@@ -335,7 +339,7 @@ public final class GameTest implements FabricClientGameTest {
 	}
 
 	/** Clicks a spot measured from the menu window's corner. */
-	private void click(int scale, double x, double y) {
+	void click(int scale, double x, double y) {
 		double[] at = game.computeOnClient(mc -> new double[] {(mc.getWindow().getGuiScaledWidth() - 440) / 2 + x, (mc.getWindow().getGuiScaledHeight() - 244) / 2 + y});
 		game.getInput().setCursorPos(at[0] * scale, at[1] * scale);
 		game.waitTick();

@@ -1,5 +1,6 @@
 package com.snowy.anarchy.mixin;
 
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.snowy.anarchy.Freecam;
 import com.snowy.anarchy.Hooks;
 import org.spongepowered.asm.mixin.Mixin;
@@ -31,5 +32,10 @@ public abstract class CameraMixin {
 		detached = true; // draws your own body
 		setPosition(cam.position(time.getGameTimeDeltaPartialTick(true)));
 		setRotation(cam.yaw(), cam.pitch());
+	}
+
+	@ModifyReturnValue(method = "calculateFov(F)F", at = @At("RETURN"))
+	private float snowy$zoom(float normal) {
+		return Hooks.fov(normal);
 	}
 }
