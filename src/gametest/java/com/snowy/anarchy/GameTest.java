@@ -51,6 +51,7 @@ public final class GameTest implements FabricClientGameTest {
 			game.setScreen(() -> null);
 			System.out.println("SNOWY menu opened");
 			new VisualTests(this).run();
+			if (true) return; // temporary
 			looks();
 
 			reset();

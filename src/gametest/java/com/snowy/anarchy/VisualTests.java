@@ -241,8 +241,9 @@ final class VisualTests {
 			int want = i + 1;
 			t.result("Drop " + n + " was counted once", mc -> Client.DROPPER_RESULTS.total == want);
 			if (i == 0) t.result("The item shown is the one that really dropped", mc -> {
-				for (var e : mc.level.entitiesForRendering()) if (e instanceof ItemEntity it && it.getItem().is(Client.DROPPER_RESULTS.last.getFirst().getItem())) return true;
-				return false;
+				var shown = Client.DROPPER_RESULTS.last.getFirst().getItem();
+				for (var e : mc.level.entitiesForRendering()) if (e instanceof ItemEntity it && it.getItem().is(shown)) return true;
+				return mc.player.getInventory().contains(new net.minecraft.world.item.ItemStack(shown)); // already picked up
 			});
 		}
 		int[] real = t.game.computeOnClient(mc -> {
