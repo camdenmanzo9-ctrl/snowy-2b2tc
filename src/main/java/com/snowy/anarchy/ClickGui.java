@@ -289,8 +289,9 @@ public final class ClickGui extends Screen {
 		}
 		g.nextStratum();
 		Look.round(g, x + (w - 7) * s.hue(), row + 17, 7, 7, 3.5, Look.WHITE);
-		Look.round(g, x + (w - 7) * s.hue() + 1.5, row + 18.5, 4, 4, 2, Setting.rgb(s.hue(), 0.5));
 		Look.round(g, x + (w - 7) * s.shade(), row + 27, 7, 7, 3.5, Look.WHITE);
+		g.nextStratum();
+		Look.round(g, x + (w - 7) * s.hue() + 1.5, row + 18.5, 4, 4, 2, Setting.rgb(s.hue(), 0.5));
 		Look.round(g, x + (w - 7) * s.shade() + 1.5, row + 28.5, 4, 4, 2, s.rgb());
 	}
 

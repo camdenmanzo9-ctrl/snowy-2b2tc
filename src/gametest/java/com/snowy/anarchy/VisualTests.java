@@ -67,6 +67,7 @@ final class VisualTests {
 		});
 		part("Hand View", () -> {
 			t.cmd("give @s netherite_sword");
+			t.game.waitTicks(20);
 			shot("hand_off");
 			t.setting("Hand View", "Size", 0.6);
 			t.setting("Hand View", "Sideways", 0.3);
@@ -158,13 +159,18 @@ final class VisualTests {
 			t.setting("Trails", "Seconds", 5);
 			t.game.runOnClient(mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT));
 			t.game.getInput().holdKeyFor(o -> o.keyUp, 25);
+			look(70, 10);
+			t.game.getInput().holdKeyFor(o -> o.keyUp, 8);
 			shot("trail_self");
 			t.result("Trail has points", mc -> Client.TRAILS.paths.containsKey(mc.player.getId()));
 			t.game.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
 			t.cmd("give @s ender_pearl 4");
 			look(20, -25);
+			t.game.waitTicks(15);
 			t.game.getInput().pressKey(o -> o.keyUse);
-			t.game.waitTicks(14);
+			t.game.waitTicks(5);
+			look(0, -15);
+			t.game.waitTicks(5);
 			t.game.takeScreenshot("vis_trail_pearl");
 			t.result("Pearl trail", mc -> Client.TRAILS.paths.keySet().stream().anyMatch(id -> id != mc.player.getId()));
 		});
@@ -241,6 +247,12 @@ final class VisualTests {
 		}
 		int[] real = t.game.computeOnClient(mc -> {
 			int[] n = new int[3];
+			for (int i = 0; i < 36; i++) { // some land at our feet and get picked up
+				var s = mc.player.getInventory().getItem(i);
+				if (s.is(Items.DIAMOND)) n[0] += s.getCount();
+				if (s.is(Items.GOLD_INGOT)) n[1] += s.getCount();
+				if (s.is(Items.ENDER_PEARL)) n[2] += s.getCount();
+			}
 			for (var e : mc.level.entitiesForRendering()) if (e instanceof ItemEntity it) {
 				if (it.getItem().is(Items.DIAMOND)) n[0] += it.getItem().getCount();
 				if (it.getItem().is(Items.GOLD_INGOT)) n[1] += it.getItem().getCount();
@@ -249,7 +261,7 @@ final class VisualTests {
 			return n;
 		});
 		System.out.println("SNOWY SAY really dropped " + java.util.Arrays.toString(real));
-		t.result("Counts match the items on the ground", mc -> count(Items.DIAMOND) == real[0] && count(Items.GOLD_INGOT) == real[1] && count(Items.ENDER_PEARL) == real[2]);
+		t.result("Counts match every item that really came out", mc -> count(Items.DIAMOND) == real[0] && count(Items.GOLD_INGOT) == real[1] && count(Items.ENDER_PEARL) == real[2]);
 		shot("dropper");
 	}
 

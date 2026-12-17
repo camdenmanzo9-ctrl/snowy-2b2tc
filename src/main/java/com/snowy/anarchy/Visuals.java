@@ -84,10 +84,13 @@ final class Visuals {
 				}
 				case 2 -> {
 					double r = size.get();
-					int dots = (int) Math.ceil(r * 14);
-					for (int i = 0; i < dots; i++) {
-						double a = Math.PI * 2 * i / dots;
-						Look.round(g, x + Math.cos(a) * r - t / 2, y + Math.sin(a) * r - t / 2, t, t, t / 2, c | 0xFF000000);
+					int parts = 24 + (int) r * 3;
+					double w = Math.PI * 2 * (r + t / 2) / parts + 0.2;
+					for (int i = 0; i < parts; i++) { // short straight pieces, each turned a bit more
+						g.pose().pushMatrix();
+						g.pose().rotateAbout((float) (Math.PI * 2 * i / parts), (float) x, (float) y);
+						Look.round(g, x - w / 2, y - r - t / 2, w, t, 0, c | 0xFF000000);
+						g.pose().popMatrix();
 					}
 				}
 				case 4 -> {
