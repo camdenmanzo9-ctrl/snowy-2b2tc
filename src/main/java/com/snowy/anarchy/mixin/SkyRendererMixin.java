@@ -15,6 +15,7 @@ import net.minecraft.client.renderer.state.level.SkyRenderState;
 public abstract class SkyRendererMixin {
 	@Inject(method = "extractRenderState", at = @At("TAIL"))
 	private void snowy$skyColor(ClientLevel level, float partial, Camera camera, SkyRenderState state, CallbackInfo ci) {
-		state.skyColor = Hooks.sky(state.skyColor);
+		int c = Hooks.sky(0);
+		if (c != 0) state.skyColor = new org.joml.Vector3f((c >> 16 & 255) / 255f, (c >> 8 & 255) / 255f, (c & 255) / 255f);
 	}
 }
