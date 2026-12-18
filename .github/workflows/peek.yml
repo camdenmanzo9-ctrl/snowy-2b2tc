@@ -10,7 +10,7 @@ jobs:
       - run: |
           U=$(curl -s https://piston-meta.mojang.com/mc/game/version_manifest_v2.json | jq -r '.versions[]|select(.id=="26.3").url')
           curl -s $(curl -s $U | jq -r .downloads.client.url) -o c.jar
-          unzip -l c.jar | grep -iE "ItemInHand|HandRender|SkyRenderState|FirstPerson" | awk '{print $4}'
-          for c in $(unzip -l c.jar | grep -iE "ItemInHandRenderer|SkyRenderState|FirstPersonRender|HandRenderer" | awk '{print $4}' | grep -v '\$' | sed 's/\.class$//;s#/#.#g'); do echo "#### $c"; javap -p -cp c.jar $c | cut -c1-300; done
-          javap -p -c -cp c.jar net.minecraft.client.renderer.SkyRenderer | grep -A60 "void extractRenderState" | grep -E "putfield|invoke" | head -30
+          mkdir x && cd x && unzip -q ../c.jar 'net/minecraft/client/*' && cd ..
+          echo "## files"; grep -rlaE "renderArmWithItem|renderPlayerArm|applyItemArmTransform" x | head
+          for f in $(grep -rlaE "renderArmWithItem|renderPlayerArm" x | grep -v '\$' | head -3); do c=$(echo ${f#x/} | sed 's/\.class$//;s#/#.#g'); echo "#### $c"; javap -p -cp c.jar $c | cut -c1-320; javap -p -c -cp c.jar $c | grep -E "^  [a-z].*renderArmWithItem|invoke.*(renderItem|renderPlayerArm|submitItem|submit)" | cut -c1-320 | sort -u | head -20; done
       - run: echo done
