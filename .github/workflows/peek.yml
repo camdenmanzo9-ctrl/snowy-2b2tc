@@ -8,14 +8,9 @@ jobs:
       - uses: actions/setup-java@v5
         with: { java-version: '25', distribution: 'microsoft' }
       - run: |
-          U=$(curl -s https://piston-meta.mojang.com/mc/game/version_manifest_v2.json | jq -r '.versions[]|select(.id=="26.1.2").url')
+          U=$(curl -s https://piston-meta.mojang.com/mc/game/version_manifest_v2.json | jq -r '.versions[]|select(.id=="26.3").url')
           curl -s $(curl -s $U | jq -r .downloads.client.url) -o c.jar
-          R=net.minecraft.client.renderer
-          for c in $R.texture.OverlayTexture $R.entity.LivingEntityRenderer $R.SkyRenderer $R.state.level.SkyRenderState $R.fog.FogRenderer net.minecraft.client.Camera net.minecraft.client.ClientClockManager; do echo "#### $c"; javap -p -c -cp c.jar $c | cut -c1-230 ; done | grep -vE "^ +[0-9]+: (aload|astore|fload|fstore|iload|istore|dup|pop|dload|dstore|nop|lload|lstore)" 
-          for c in $R.entity.EntityRenderer; do echo "#### $c"; javap -p -c -cp c.jar $c | grep -n -i -B3 -A6 "outline\|glow"; done
-          for c in $R.LevelRenderer net.minecraft.client.Minecraft; do echo "#### $c"; javap -p -c -cp c.jar $c | grep -i "glow\|outlineColor\|^  [a-z].*(" ; done
-          for c in $R.ItemInHandRenderer $R.rendertype.RenderTypes $R.RenderPipelines net.minecraft.client.multiplayer.ClientLevel net.minecraft.world.entity.Entity $R.state.level.BlockOutlineRenderState $R.entity.state.EntityRenderState $R.entity.state.LivingEntityRenderState net.minecraft.client.gui.GuiGraphicsExtractor net.minecraft.world.level.block.DispenserBlock net.minecraft.world.level.Level $R.texture.DynamicTexture com.mojang.blaze3d.platform.NativeImage net.minecraft.world.entity.item.ItemEntity net.minecraft.client.DeltaTracker; do echo "#### $c"; javap -p -cp c.jar $c | cut -c1-260; done
-          echo "#### names"; unzip -l c.jar | grep -iE "clock|SkyRenderState|/ItemEntity" 
-          echo "#### misc"; javap -p -cp c.jar net.minecraft.sounds.SoundEvents | grep -iE "ARROW_HIT_PLAYER|NOTE_BLOCK_(PLING|BELL|CHIME|HAT)|EXPERIENCE_ORB|AMETHYST_BLOCK_HIT|GLASS_BREAK|ITEM_PICKUP|UI_TOAST"
-          javap -p -cp c.jar net.minecraft.core.particles.ParticleTypes | grep -iE "CRIT|HEART|SOUL|END_ROD|TOTEM|FLAME|SNOW|DUST|FIREWORK|SWEEP|ENCHANT|CHERRY|GLOW"
+          unzip -l c.jar | grep -iE "ItemInHand|HandRender|SkyRenderState|FirstPerson" | awk '{print $4}'
+          for c in $(unzip -l c.jar | grep -iE "ItemInHandRenderer|SkyRenderState|FirstPersonRender|HandRenderer" | awk '{print $4}' | grep -v '\$' | sed 's/\.class$//;s#/#.#g'); do echo "#### $c"; javap -p -cp c.jar $c | cut -c1-300; done
+          javap -p -c -cp c.jar net.minecraft.client.renderer.SkyRenderer | grep -A60 "void extractRenderState" | grep -E "putfield|invoke" | head -30
       - run: echo done
