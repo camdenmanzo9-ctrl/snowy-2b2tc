@@ -2,6 +2,10 @@ plugins {
 	id 'net.fabricmc.fabric-loom' version "${loom_version}"
 }
 
+repositories {
+	maven { url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
+}
+
 dependencies {
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
@@ -18,4 +22,25 @@ processResources {
 
 tasks.withType(JavaCompile).configureEach {
 	it.options.release = 25
+}
+
+fabricApi {
+	configureTests {
+		createSourceSet = true
+		modId = "snowy2b2t-test"
+		enableGameTests = false
+		enableClientGameTests = true
+		eula = true
+	}
+}
+
+loom {
+	runs {
+		typing {
+			inherit client
+			source sourceSets.gametest
+			property "snowy.typing", "true"
+			runDir "build/run/typing"
+		}
+	}
 }

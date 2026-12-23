@@ -1,13 +1,13 @@
-name: build
+name: game-test
 on:
   push:
-    branches: [main]
-  workflow_dispatch:
+    branches: [test-new-look]
 permissions:
   contents: write
 jobs:
-  build:
+  test:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-java@v5
@@ -15,14 +15,19 @@ jobs:
           java-version: '25'
           distribution: 'microsoft'
           cache: 'gradle'
-      - run: chmod +x ./gradlew && ./gradlew build
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq x11-utils xdotool xvfb libgl1-mesa-dri libglx-mesa0
+      - run: chmod +x ./gradlew; for i in 1 2 3 4; do ./gradlew gametestClasses --no-configuration-cache && break; sleep 45; done
+      - run: ./gradlew jar --no-configuration-cache
       - uses: actions/upload-artifact@v7
         with:
           name: snowy-2b2t
           path: build/libs/
-      - name: save the jar to the "jar" branch
+      - run: xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew --no-daemon runClientGameTest --no-configuration-cache
+      - name: save screenshots
+        if: always()
         run: |
-          mkdir /tmp/jar && cp build/libs/*.jar /tmp/jar/ && rm -f /tmp/jar/*-sources.jar
-          cd /tmp/jar && git init -q -b jar && git add -A
-          git -c user.name=Claude -c user.email=noreply@anthropic.com commit -qm "Newest jar"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" jar
+          mkdir -p /tmp/shots && find / -name '*.png' -newer gradlew -not -path '/proc/*' -size +20k 2>/dev/null | grep -v gradle | head -5; find . -name '*.png' -path '*screenshots*' -exec cp {} /tmp/shots/ \;
+          ls -la /tmp/shots
+          cd /tmp/shots && git init -q -b test-new-look-shots && git add -A
+          git -c user.name=Claude -c user.email=noreply@anthropic.com commit -qm "Test screenshots"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" test-new-look-shots
