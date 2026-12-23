@@ -246,7 +246,9 @@ final class Render {
 		float[] screen(GuiGraphicsExtractor g, Vec3 from) {
 			Vector4f v = matrix.transform(new Vector4f((float) from.x, (float) from.y, (float) from.z, 1));
 			if (v.w <= 0) return null;
-			return new float[] {(v.x / v.w * 0.5f + 0.5f) * g.guiWidth(), (0.5f - v.y / v.w * 0.5f) * g.guiHeight()};
+			// On whole screen pixels, or thin lines show between the pieces of a box.
+			float x = (v.x / v.w * 0.5f + 0.5f) * g.guiWidth(), y = (0.5f - v.y / v.w * 0.5f) * g.guiHeight(), s = (float) mc.getWindow().getGuiScale();
+			return new float[] {Math.round(x * s) / s, Math.round(y * s) / s};
 		}
 
 		void draw(GuiGraphicsExtractor g) {

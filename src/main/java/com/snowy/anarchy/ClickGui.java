@@ -263,7 +263,7 @@ public final class ClickGui extends Screen {
 		if (selected instanceof Places.Waypoint w) {
 			return w.world + " " + w.x + " " + w.y + " " + w.z + (w.distance() < 0 ? "" : ", " + Places.far(w.distance()) + " away");
 		}
-		if (selected instanceof Profile p) return p.on.size() + " modules. Click its name to turn on just those.";
+		if (selected instanceof Profile p) return p.on.size() + (p.on.size() == 1 ? " module" : " modules") + ". Click its name to turn on just those.";
 		if (tab == Tab.WAYPOINTS) return "Type a name and press Enter to save where you are. To save somewhere else, add X and Z, like: base 1200 -400";
 		if (tab == Tab.PROFILES) return "Type a name and press Enter to save which modules are on. Give each profile a key to switch fast.";
 		return "Click a module to turn it on. Right click shows its settings.";
