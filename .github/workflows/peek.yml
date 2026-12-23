@@ -12,5 +12,5 @@ jobs:
           curl -s $(curl -s $U | jq -r .downloads.client.url) -o c.jar
           unzip -p c.jar version.json
           unzip -l c.jar | grep -i "slime" | awk '{print $4}'
-          echo "B64START"; unzip -p c.jar assets/minecraft/textures/block/slime.png | base64 -w0; echo; echo "B64END"
+          echo "B64START"; unzip -p c.jar assets/minecraft/textures/block/slime_block.png | base64 -w0; echo; echo "B64END"
       - run: echo done
