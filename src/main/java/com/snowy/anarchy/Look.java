@@ -173,6 +173,7 @@ final class Look {
 		int most = Math.min(x2 - x1, (y2 - y1) / 2);
 		int a = Math.min(most, (int) Math.round(topLeft * s)), b = Math.min(most, (int) Math.round(bottomRight * s));
 		int soft = fade(color, 0.5); // half a pixel on the slope, so it isn't jagged
+		g.nextStratum(); // the game can slip rows this thin under the box below, which shows as a line
 		g.pose().pushMatrix();
 		g.pose().scale(1f / s);
 		for (int i = 0; i < a; i++) {
