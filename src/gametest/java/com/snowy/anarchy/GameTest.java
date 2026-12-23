@@ -50,7 +50,7 @@ public final class GameTest implements FabricClientGameTest {
 			game.waitTicks(3);
 			game.setScreen(() -> null);
 			System.out.println("SNOWY menu opened");
-			if (true) { looks(); System.out.println("SNOWY FAILED: " + failed); return; } // quick look only
+			if (true) { new NewTests(this).knockback(); looks(); System.out.println("SNOWY FAILED: " + failed); return; } // quick look only
 			new NewTests(this).run();
 			new VisualTests(this).run();
 			looks();

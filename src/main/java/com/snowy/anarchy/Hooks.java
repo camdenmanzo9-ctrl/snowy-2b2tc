@@ -54,7 +54,7 @@ public final class Hooks {
 
 	/** Getting hit makes the server push you. While flying that would knock you out of the air. */
 	public static boolean ignorePush(Entity e) {
-		return ready && Client.FLY.enabled() && e == Minecraft.getInstance().player;
+		return ready && (Client.FLY.enabled() || Client.ANTI_KB.active()) && e == Minecraft.getInstance().player;
 	}
 
 	public static void totemPopped(Entity e) {

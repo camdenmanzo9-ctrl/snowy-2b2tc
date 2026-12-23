@@ -119,6 +119,23 @@ final class NewTests {
 		t.set("Base Finder", false);
 	}
 
+	void knockback() {
+		for (boolean on : new boolean[] {false, true}) {
+			t.reset();
+			t.cmd("execute at @s run summon zombie ~ ~ ~2 {NoAI:1b,Silent:1b}");
+			t.set("Anti KB", on);
+			t.game.waitTicks(10);
+			var from = t.game.computeOnClient(mc -> mc.player.position());
+			t.cmd("damage @s 2 mob_attack by @e[type=zombie,limit=1,sort=nearest]");
+			t.game.waitTicks(20);
+			System.out.println("SNOWY SAY pushed " + t.game.computeOnClient(mc -> mc.player.position().distanceTo(from)) + " health " + t.game.computeOnClient(mc -> mc.player.getHealth()));
+			t.result("The hit landed", mc -> mc.player.getHealth() < 20);
+			if (on) t.result("Anti KB: a hit doesn't move you", mc -> mc.player.position().distanceTo(from) < 0.05);
+			else t.result("Without Anti KB a hit pushes you", mc -> mc.player.position().distanceTo(from) > 0.3);
+		}
+		t.set("Anti KB", false);
+	}
+
 	private void profiles() {
 		t.reset();
 		t.set("Kill Aura", true);
