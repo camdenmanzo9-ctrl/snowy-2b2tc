@@ -13,9 +13,9 @@ import net.minecraft.resources.Identifier;
 
 /** Colors, fonts and shapes shared by the menu and everything drawn on screen. */
 final class Look {
-	static final int PANEL = 0xF50E1013, RAISED = 0xFF1B2027, HOVER = 0xFF161A20, LINE = 0xFF252A31, TRACK = 0xFF2B313A;
-	static final int WHITE = 0xFFFFFFFF, TEXT = 0xFFA9B2BC, DIM = 0xFF7C8793, GOOD = 0xFF7FE0AE, WARN = 0xFFFFC857,
-			BAD = 0xFFFF6B6B, OVERLAY = 0xC80E1013;
+	static final int PANEL = 0xFA0B1117, SIDE = 0xFF111A22, RAISED = 0xFF1B2A36, HOVER = 0xFF141E27, LINE = 0xFF22313D, TRACK = 0xFF2A3A47;
+	static final int WHITE = 0xFFFFFFFF, TEXT = 0xFFC9D7E1, DIM = 0xFF8FA5B5, FAINT = 0xFF6F889B, GOOD = 0xFF7FE0AE, WARN = 0xFFFFC857,
+			BAD = 0xFFFF6B6B, OVERLAY = 0xD80B1117;
 
 	/** The accent color. The Theme module changes it. */
 	static final int NORMAL_ICE = 0xFF8FD3FF;
@@ -36,8 +36,8 @@ final class Look {
 	}
 
 	private static final Identifier ROUND = Identifier.fromNamespaceAndPath("snowy2b2t", "textures/round.png");
-	static final String SNOWFLAKE = "", SEARCH = "";
-	private static final String[] CATEGORY_ICONS = {"", "", "", "\uEB01", ""};
+	static final String SNOWFLAKE = "\uEC0B", SEARCH = "\uEB1C", BOLT = "\uEA38", PIN = "\uEAE8", STACK = "\uEEF7";
+	private static final String[] CATEGORY_ICONS = {"\uF030", "\uEB4D", "\uEA9A", "\uEB01", "\uF02C"};
 
 	/** Everything drawn gets multiplied by this, so the menu can fade as one piece. */
 	static double alpha = 1;
@@ -140,5 +140,79 @@ final class Look {
 	private static void corner(GuiGraphicsExtractor g, int x, int y, int r, int right, int bottom, int color) {
 		int cell = r - 1;
 		g.blit(RenderPipelines.GUI_TEXTURED, ROUND, x, y, cell % 8 * 104 + right * r, cell / 8 * 104 + bottom * r, r, r, 832, 728, color);
+	}
+
+	/** Cuts the text short with dots if it's wider than this. */
+	static String fit(String s, Type type, int max) {
+		if (width(s, type) <= max) return s;
+		while (!s.isEmpty() && width(s + "...", type) > max) s = s.substring(0, s.length() - 1);
+		return s + "...";
+	}
+
+	/** A plain box in real screen pixels, at least one pixel thick. */
+	static void rect(GuiGraphicsExtractor g, double x, double y, double w, double h, int color) {
+		color = fade(color, alpha);
+		if (w <= 0 || h <= 0 || color >>> 24 == 0) return;
+		int s = scale(), x1 = (int) Math.round(x * s), y1 = (int) Math.round(y * s);
+		g.pose().pushMatrix();
+		g.pose().scale(1f / s);
+		solid(g, x1, y1, x1 + Math.max(1, (int) Math.round(w * s)), y1 + Math.max(1, (int) Math.round(h * s)), color);
+		g.pose().popMatrix();
+	}
+
+	/** A box with its top left and bottom right corners cut off. */
+	static void cut(GuiGraphicsExtractor g, double x, double y, double w, double h, double corner, int color) {
+		cut(g, x, y, w, h, corner, corner, color);
+	}
+
+	static void cut(GuiGraphicsExtractor g, double x, double y, double w, double h, double topLeft, double bottomRight, int color) {
+		color = fade(color, alpha);
+		int s = scale();
+		int x1 = (int) Math.round(x * s), y1 = (int) Math.round(y * s), x2 = (int) Math.round((x + w) * s), y2 = (int) Math.round((y + h) * s);
+		if (x2 <= x1 || y2 <= y1 || color >>> 24 == 0) return;
+		int most = Math.min(x2 - x1, (y2 - y1) / 2);
+		int a = Math.min(most, (int) Math.round(topLeft * s)), b = Math.min(most, (int) Math.round(bottomRight * s));
+		int soft = fade(color, 0.5); // half a pixel on the slope, so it isn't jagged
+		g.pose().pushMatrix();
+		g.pose().scale(1f / s);
+		for (int i = 0; i < a; i++) {
+			solid(g, x1 + a - i - 1, y1 + i, x1 + a - i, y1 + i + 1, soft);
+			solid(g, x1 + a - i, y1 + i, x2, y1 + i + 1, color);
+		}
+		solid(g, x1, y1 + a, x2, y2 - b, color);
+		for (int i = 0; i < b; i++) {
+			solid(g, x1, y2 - b + i, x2 - i - 1, y2 - b + i + 1, color);
+			solid(g, x2 - i - 1, y2 - b + i, x2 - i, y2 - b + i + 1, soft);
+		}
+		g.pose().popMatrix();
+	}
+
+	/** A bar that leans to the right. */
+	static void slant(GuiGraphicsExtractor g, double x, double y, double w, double h, int color) {
+		color = fade(color, alpha);
+		if (color >>> 24 == 0) return;
+		int s = scale(), x1 = (int) Math.round(x * s), y1 = (int) Math.round(y * s);
+		int wide = Math.max(1, (int) Math.round(w * s)), high = Math.max(1, (int) Math.round(h * s));
+		g.pose().pushMatrix();
+		g.pose().scale(1f / s);
+		for (int i = 0; i < high; i++) {
+			double lean = (high - 1 - i) * 0.25, part = lean - Math.floor(lean);
+			int from = x1 + (int) lean;
+			if (part > 0) {
+				solid(g, from, y1 + i, from + 1, y1 + i + 1, fade(color, 1 - part));
+				solid(g, from + wide, y1 + i, from + wide + 1, y1 + i + 1, fade(color, part));
+			}
+			solid(g, from + (part > 0 ? 1 : 0), y1 + i, from + wide, y1 + i + 1, color);
+		}
+		g.pose().popMatrix();
+	}
+
+	/** The little slash that lights up when something is on. */
+	static void pip(GuiGraphicsExtractor g, double x, double y, double on) {
+		if (on > 0.02) {
+			slant(g, x - 1.5, y - 1, 5, 9, fade(ICE, 0.10 * on));
+			slant(g, x - 0.7, y - 0.5, 3.4, 8, fade(ICE, 0.18 * on));
+		}
+		slant(g, x, y, 2, 7, mix(TRACK, ICE, on));
 	}
 }

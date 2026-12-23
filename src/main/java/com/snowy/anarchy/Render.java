@@ -242,6 +242,13 @@ final class Render {
 			matrix.set(projection).mul(view);
 		}
 
+		/** Where a spot in the world is on screen, measured from the camera, or null if it's behind you. */
+		float[] screen(GuiGraphicsExtractor g, Vec3 from) {
+			Vector4f v = matrix.transform(new Vector4f((float) from.x, (float) from.y, (float) from.z, 1));
+			if (v.w <= 0) return null;
+			return new float[] {(v.x / v.w * 0.5f + 0.5f) * g.guiWidth(), (0.5f - v.y / v.w * 0.5f) * g.guiHeight()};
+		}
+
 		void draw(GuiGraphicsExtractor g) {
 			float t = partial();
 			Vec3 cam = mc.gameRenderer.getMainCamera().position();
@@ -250,11 +257,10 @@ final class Render {
 			list.sort((a, b) -> Double.compare(b.distanceToSqr(cam), a.distanceToSqr(cam))); // closest drawn last, on top
 			for (Player p : list) {
 				Vec3 at = smooth(p, t).add(0, p.getBbHeight() + 0.45, 0).subtract(cam);
-				Vector4f v = matrix.transform(new Vector4f((float) at.x, (float) at.y, (float) at.z, 1));
-				if (v.w <= 0) continue;
-				float x = (v.x / v.w * 0.5f + 0.5f) * g.guiWidth(), y = (0.5f - v.y / v.w * 0.5f) * g.guiHeight();
+				float[] spot = screen(g, at);
+				if (spot == null) continue;
 				g.pose().pushMatrix();
-				g.pose().translate(x, y);
+				g.pose().translate(spot[0], spot[1]);
 				g.pose().scale((float) scale.get());
 				tag(g, p);
 				g.pose().popMatrix();
@@ -275,9 +281,9 @@ final class Render {
 			int w = a + b + Look.width(rest, Look.Type.TEXT), x = -w / 2;
 			float full = Mth.clamp(p.getHealth() / p.getMaxHealth(), 0, 1);
 			int hpColor = full > 0.6f ? Look.GOOD : full > 0.3f ? Look.WARN : Look.BAD;
-			Look.round(g, x - 6, -17, w + 12, 17, 4, Look.OVERLAY);
-			Look.round(g, x - 2, -3, w + 4, 1.5, 0.75, Look.TRACK);
-			Look.round(g, x - 2, -3, (w + 4) * full, 1.5, 0.75, hpColor);
+			Look.cut(g, x - 6, -17, w + 12, 17, 4, Look.OVERLAY);
+			Look.rect(g, x - 1, -3, w, 1, Look.TRACK);
+			Look.rect(g, x - 1, -3, w * full, 1, hpColor);
 			Look.text(g, name, x, -14, Client.FRIENDS.contains(name) ? Look.GOOD : Look.WHITE, Look.Type.BOLD);
 			Look.text(g, hp, x + a, -14, hpColor, Look.Type.BOLD);
 			Look.text(g, rest, x + a + b, -14, Look.TEXT, Look.Type.TEXT);
@@ -299,17 +305,17 @@ final class Render {
 		private void hotbar(GuiGraphicsExtractor g, Player p, Seen.Person seen) {
 			long now = System.currentTimeMillis();
 			int x = -Seen.SLOTS * 10, y = -41;
-			Look.round(g, x - 2, y - 1, Seen.SLOTS * 20 + 4, 22, 5, Look.OVERLAY);
+			Look.cut(g, x - 2, y - 1, Seen.SLOTS * 20 + 4, 22, 5, Look.OVERLAY);
 			for (int i = 0; i < Seen.SLOTS; i++, x += 20) {
 				ItemStack s = seen.items[i];
 				boolean main = s != null && p.getMainHandItem().is(s.getItem()), off = s != null && p.getOffhandItem().is(s.getItem());
-				if (main || off) Look.round(g, x, y, 20, 20, 4, main ? Look.ICE : Look.GOOD);
-				Look.round(g, x + 1, y + 1, 18, 18, 3, Look.RAISED);
+				if (main || off) Look.cut(g, x, y, 20, 20, 4, main ? Look.ICE : Look.GOOD);
+				Look.cut(g, x + 1, y + 1, 18, 18, 3.5, Look.RAISED);
 				if (s == null) continue;
 				g.item(s, x + 2, y + 2);
 				g.itemDecorations(mc.font, s, x + 2, y + 2);
 				if (now - seen.at[i] > OLD) {
-					Look.round(g, x + 1, y + 1, 18, 18, 3, 0xA01B2027);
+					Look.cut(g, x + 1, y + 1, 18, 18, 3.5, 0xA01B2A36);
 					String ago = Seen.ago(seen.at[i]);
 					Look.text(g, ago, x + 10 - Look.width(ago, Look.Type.BOLD) / 2, y + 6, Look.WHITE, Look.Type.BOLD);
 				}
