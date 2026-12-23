@@ -8,9 +8,9 @@ jobs:
       - uses: actions/setup-java@v5
         with: { java-version: '25', distribution: 'microsoft' }
       - run: |
-          U=$(curl -s https://piston-meta.mojang.com/mc/game/version_manifest_v2.json | jq -r '.versions[]|select(.id=="26.3").url')
+          U=$(curl -s https://piston-meta.mojang.com/mc/game/version_manifest_v2.json | jq -r '.versions[]|select(.id=="26.1.2").url')
           curl -s $(curl -s $U | jq -r .downloads.client.url) -o c.jar
-          mkdir x && cd x && unzip -q ../c.jar 'net/minecraft/client/*' && cd ..
-          echo "## files"; grep -rlaE "renderArmWithItem|renderPlayerArm|applyItemArmTransform" x | head
-          for f in $(grep -rlaE "renderArmWithItem|renderPlayerArm" x | grep -v '\$' | head -3); do c=$(echo ${f#x/} | sed 's/\.class$//;s#/#.#g'); echo "#### $c"; javap -p -cp c.jar $c | cut -c1-320; javap -p -c -cp c.jar $c | grep -E "^  [a-z].*renderArmWithItem|invoke.*(renderItem|renderPlayerArm|submitItem|submit)" | cut -c1-320 | sort -u | head -20; done
+          unzip -p c.jar version.json
+          unzip -l c.jar | grep -i "slime" | awk '{print $4}'
+          echo "B64START"; unzip -p c.jar assets/minecraft/textures/block/slime.png | base64 -w0; echo; echo "B64END"
       - run: echo done
