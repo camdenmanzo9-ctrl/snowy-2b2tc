@@ -16,6 +16,8 @@ public abstract class Module {
 	/** GLFW key code, or -1 for none. */
 	public int key = -1;
 	private boolean enabled;
+	/** False while the whole client is off. Then no module counts as enabled. */
+	private static boolean running = true;
 
 	protected Module(String name, Category category, String description) {
 		this.name = name;
@@ -48,14 +50,35 @@ public abstract class Module {
 		return s;
 	}
 
+	/** True if it's turned on and the client is running. */
 	public final boolean enabled() {
+		return enabled && running;
+	}
+
+	/** True if it's turned on, even while the whole client is off. */
+	public final boolean chosen() {
 		return enabled;
+	}
+
+	static boolean running() {
+		return running;
+	}
+
+	/** Stops or starts every module that's turned on, without forgetting which ones they are. */
+	static void setRunning(boolean on) {
+		if (running == on) return;
+		running = on;
+		for (Module m : Client.MODULES) {
+			if (!m.enabled) continue;
+			if (on) m.onEnable();
+			else m.onDisable();
+		}
 	}
 
 	public final void setEnabled(boolean on) {
 		if (enabled == on) return;
 		enabled = on;
-		if (mc.player == null) return;
+		if (mc.player == null || !running) return;
 		if (on) onEnable();
 		else onDisable();
 	}

@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -20,6 +21,7 @@ import org.slf4j.LoggerFactory;
 
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
@@ -89,19 +91,34 @@ public final class Client implements ClientModInitializer {
 
 	private static final Set<Integer> HELD = new HashSet<>();
 	private static boolean middleHeld;
+	/** The switch for the whole client. */
+	static boolean on = true;
 
 	@Override
 	public void onInitializeClient() {
 		INFO.setEnabled(true);
 		MODULE_LIST.setEnabled(true);
 		load();
+		KeyMapping.Category group = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("snowy2b2t", "main"));
 		KeyMapping menu = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.snowy2b2t.menu",
-				InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT,
-				KeyMapping.Category.register(Identifier.fromNamespaceAndPath("snowy2b2t", "main"))));
+				InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT, group));
+		KeyMapping power = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.snowy2b2t.power",
+				InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_BACKSLASH, group));
 
+		// At the start of the tick, so nothing runs in a new world before this has checked where you are.
+		ClientTickEvents.START_CLIENT_TICK.register(mc -> {
+			if (mc.player == null || mc.level == null) return;
+			while (power.consumeClick()) {
+				if (allowed()) flip();
+				mc.player.sendOverlayMessage(Component.literal(!allowed() ? "Snowy only runs on 2b2t and in single player"
+						: on ? "Snowy on" : "Snowy off"));
+			}
+			Module.setRunning(on && allowed());
+		});
 		ClientTickEvents.END_CLIENT_TICK.register(mc -> {
 			if (mc.player == null || mc.level == null) return;
 			while (menu.consumeClick()) if (mc.screen == null) mc.setScreen(new ClickGui());
+			if (!Module.running()) return;
 			keys(mc);
 			Util.newTick();
 			for (Module m : MODULES) {
@@ -122,6 +139,21 @@ public final class Client implements ClientModInitializer {
 		});
 		HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT,
 				Identifier.fromNamespaceAndPath("snowy2b2t", "hud"), Hud::draw);
+	}
+
+	static void flip() {
+		on = !on;
+		save();
+	}
+
+	/** Only 2b2t and your own single player worlds. */
+	static boolean allowed() {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.hasSingleplayerServer()) return true;
+		ServerData server = mc.getCurrentServer();
+		if (server == null) return false;
+		String host = server.ip.strip().toLowerCase(Locale.ROOT).replaceFirst(":\\d+$", "");
+		return host.equals("2b2t.org") || host.endsWith(".2b2t.org");
 	}
 
 	private static void keys(Minecraft mc) {
@@ -165,9 +197,10 @@ public final class Client implements ClientModInitializer {
 
 	static void save() {
 		JsonObject root = new JsonObject(), mods = new JsonObject();
+		root.addProperty("on", on);
 		for (Module m : MODULES) {
 			JsonObject o = new JsonObject(), set = new JsonObject();
-			o.addProperty("on", m.enabled());
+			o.addProperty("on", m.chosen());
 			o.addProperty("key", m.key);
 			for (Setting s : m.settings) set.addProperty(s.name, s.get());
 			o.add("settings", set);
@@ -188,6 +221,7 @@ public final class Client implements ClientModInitializer {
 		if (!Files.exists(FILE)) return;
 		try {
 			JsonObject root = JsonParser.parseString(Files.readString(FILE)).getAsJsonObject();
+			if (root.has("on")) on = root.get("on").getAsBoolean();
 			JsonObject mods = root.getAsJsonObject("modules");
 			for (Module m : MODULES) {
 				JsonObject o = mods.getAsJsonObject(m.name);

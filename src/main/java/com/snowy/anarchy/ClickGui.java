@@ -151,8 +151,10 @@ public final class ClickGui extends Screen {
 			Look.text(g, title(c), x + 31, row + 6, Look.mix(Look.TEXT, Look.WHITE, lit), Look.Type.BOLD);
 			row += 23;
 		}
-		long on = Client.MODULES.stream().filter(Module::enabled).count();
-		Look.text(g, on + " on", x + 14, y + H - 17, Look.DIM, Look.Type.TEXT);
+		boolean allowed = Client.allowed(), running = Client.on && allowed;
+		long on = Client.MODULES.stream().filter(Module::chosen).count();
+		Look.text(g, running ? on + " on" : allowed ? "All off" : "2b2t only", x + 14, y + H - 17, Look.DIM, Look.Type.TEXT);
+		toggle(g, x + SIDE - 26, y + H - 17, ease("power", running));
 	}
 
 	private static String title(Module.Category c) {
@@ -187,7 +189,7 @@ public final class ClickGui extends Screen {
 		}
 		for (Module m : list) {
 			if (row + ROW > from && row < to) {
-				double on = ease(m, m.enabled());
+				double on = ease(m, m.chosen());
 				double hover = ease("row" + m.name, m != selected && inside && in(mx, my, x, row, w, ROW));
 				Look.round(g, x, row, w, ROW - 1, 5, Look.fade(Look.HOVER, hover));
 				// Rows come in one after another from the top.
@@ -328,13 +330,17 @@ public final class ClickGui extends Screen {
 			}
 			row += 23;
 		}
+		if (in(mx, my, x + PAD, y + H - 22, SIDE - 2 * PAD, 18)) {
+			if (Client.allowed()) Client.flip();
+			return true;
+		}
 		int lx = x + SIDE + 1 + PAD, w = listWidth(), from = y + LIST_TOP;
 		if (in(mx, my, lx, from, w, listHeight())) {
 			int index = (int) ((my - from + Math.round(shown)) / ROW);
 			List<Module> list = list();
 			if (index < list.size()) {
 				select(list.get(index));
-				if (e.button() == 0 && mx >= lx + w - 32) selected.setEnabled(!selected.enabled());
+				if (e.button() == 0 && mx >= lx + w - 32) selected.setEnabled(!selected.chosen());
 			}
 			return true;
 		}
