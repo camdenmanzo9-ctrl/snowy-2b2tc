@@ -1,7 +1,9 @@
 package com.snowy.anarchy;
 
 import java.util.List;
+import java.util.Locale;
 
+import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.Difficulty;
@@ -168,6 +170,21 @@ final class Combat {
 				if (got) return;
 			}
 			Util.toOffhand(Items.TOTEM_OF_UNDYING);
+		}
+	}
+
+	static final class AntiKb extends Module {
+		AntiKb() {
+			super("Anti KB", Category.COMBAT, "Hits don't push you back. Explosions still do. Only works on 2b2t and in single player.");
+		}
+
+		boolean active() {
+			if (!enabled()) return false;
+			if (mc.hasSingleplayerServer()) return true;
+			ServerData server = mc.getCurrentServer();
+			if (server == null) return false;
+			String host = server.ip.strip().toLowerCase(Locale.ROOT).replaceFirst(":\\d+$", "");
+			return host.equals("2b2t.org") || host.endsWith(".2b2t.org");
 		}
 	}
 
