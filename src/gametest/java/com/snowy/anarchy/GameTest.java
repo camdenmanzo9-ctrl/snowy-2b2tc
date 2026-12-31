@@ -85,6 +85,24 @@ public final class GameTest implements FabricClientGameTest {
 			set("Criticals", true);
 			check("Kill Aura", 160, mc -> zombies(mc) == 0);
 			set("Criticals", false);
+			for (boolean aimed : new boolean[] {false, true}) {
+				reset();
+				cmd("give @s diamond_sword", "execute at @s run summon zombie ~ ~ ~2 {NoAI:1b,Silent:1b,Health:8f}");
+				game.waitTicks(10);
+				game.runOnClient(mc -> {
+					mc.player.setYRot(aimed ? 0 : 90);
+					mc.player.setXRot(15);
+				});
+				setting("Trigger Bot", "Hostile mobs", 1);
+				if (aimed) check("Trigger Bot", "Trigger Bot hits what the crosshair is on", 120, mc -> zombies(mc) == 0);
+				else {
+					set("Trigger Bot", true);
+					game.waitTicks(60);
+					result("Trigger Bot leaves it alone when you look away", mc -> zombies(mc) == 1);
+					result("Trigger Bot never moved the camera", mc -> Math.abs(mc.player.getYRot() - 90) < 0.1);
+					set("Trigger Bot", false);
+				}
+			}
 			for (boolean reach : new boolean[] {false, true}) {
 				reset();
 				cmd("give @s diamond_sword", "execute at @s run summon zombie ~ ~ ~4.1 {NoAI:1b,Silent:1b,Health:4f}");

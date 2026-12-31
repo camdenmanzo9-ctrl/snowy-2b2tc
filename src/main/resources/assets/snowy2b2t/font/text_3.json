@@ -1,1 +1,1 @@
-{"providers": [{"type": "ttf", "file": "snowy2b2t:inter.ttf", "shift": [0, 0], "size": 8, "oversample": 3}, {"type": "reference", "id": "minecraft:default"}]}
+{"providers": [{"type": "ttf", "file": "snowy2b2t:chakra.ttf", "shift": [0, 0], "size": 8.6667, "oversample": 3}, {"type": "reference", "id": "minecraft:default"}]}

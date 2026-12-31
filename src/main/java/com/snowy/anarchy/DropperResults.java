@@ -106,7 +106,7 @@ final class DropperResults extends Module {
 	void draw(GuiGraphicsExtractor g) {
 		int rows = Math.min(ROWS, counts.size());
 		int h = last.isEmpty() ? 34 : 84 + rows * 18, x = 5, y = (g.guiHeight() - h) / 2;
-		Look.round(g, x, y, W, h, 6, Look.OVERLAY);
+		Look.cut(g, x, y, W, h, 6, Look.OVERLAY);
 		Look.text(g, "Dropper", x + 9, y + 7, Look.WHITE, Look.Type.BOLD);
 		if (last.isEmpty()) {
 			Look.text(g, "Waiting for a drop", x + 9, y + 19, Look.DIM, Look.Type.TEXT);
@@ -118,7 +118,7 @@ final class DropperResults extends Module {
 		double t = Math.min(1, (System.currentTimeMillis() - popped) / 350.0), b = t - 1;
 		float size = (float) (2 * (1 + 2.7 * b * b * b + 1.7 * b * b));
 		ItemStack now = last.getFirst();
-		Look.round(g, x + 9, y + 20, 36, 36, 6, Look.mix(Look.ICE, Look.RAISED, t));
+		Look.cut(g, x + 9, y + 20, 36, 36, 5, Look.mix(Look.ICE, Look.RAISED, t));
 		g.pose().pushMatrix();
 		g.pose().translate(x + 27, y + 38);
 		g.pose().scale(Math.max(0.01f, size));
@@ -133,8 +133,8 @@ final class DropperResults extends Module {
 			Count c = counts.get(i);
 			int row = y + 81 + i * 18;
 			g.item(c.item, x + 9, row);
-			Look.round(g, x + 30, row + 7, 46, 3, 1.5, Look.TRACK);
-			Look.round(g, x + 30, row + 7, Math.max(3, 46.0 * c.times / total), 3, 1.5, Look.ICE);
+			Look.rect(g, x + 30, row + 7, 46, 2, Look.TRACK);
+			Look.rect(g, x + 30, row + 7, 46.0 * c.times / total, 2, Look.ICE);
 			Look.right(g, c.times + "  " + Math.round(100.0 * c.times / total) + "%", x + W - 9, row + 4, Look.TEXT, Look.Type.TEXT);
 		}
 	}
