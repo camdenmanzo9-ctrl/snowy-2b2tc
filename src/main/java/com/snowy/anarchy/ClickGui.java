@@ -5,8 +5,6 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import org.lwjgl.glfw.GLFW;
@@ -22,14 +20,12 @@ import net.minecraft.network.chat.Component;
 /**
  * The menu: tabs down the left, a grid of cards in the middle, and a panel that slides in from the
  * right holding one card's settings. The switch on a card turns it on and off, and clicking the
- * rest of the card opens its settings. Typing searches, or names a new waypoint or profile in
- * those two tabs.
+ * rest of the card opens its settings. Typing searches.
  */
 public final class ClickGui extends Screen {
 	private enum Tab {
 		ALL("All"), ACTIVE("Active"), COMBAT("Combat", Module.Category.COMBAT), PLAYER("Player", Module.Category.PLAYER),
-		RENDER("Render", Module.Category.RENDER), VISUALS("Visuals", Module.Category.VISUALS), HUD("HUD", Module.Category.HUD),
-		WAYPOINTS("Waypoints"), PROFILES("Profiles");
+		RENDER("Render", Module.Category.RENDER), VISUALS("Visuals", Module.Category.VISUALS), HUD("HUD", Module.Category.HUD);
 
 		final String title;
 		final Module.Category category;
@@ -45,17 +41,7 @@ public final class ClickGui extends Screen {
 
 		String icon() {
 			if (category != null) return Look.icon(category);
-			return switch (this) {
-				case ALL -> Look.GRID;
-				case ACTIVE -> Look.BOLT;
-				case WAYPOINTS -> Look.PIN;
-				default -> Look.STACK;
-			};
-		}
-
-		/** These two hold things you name yourself, so typing there makes a new one. */
-		boolean naming() {
-			return this == WAYPOINTS || this == PROFILES;
+			return this == ALL ? Look.GRID : Look.BOLT;
 		}
 
 		static String titleOf(Module.Category c) {
@@ -76,7 +62,6 @@ public final class ClickGui extends Screen {
 	private static final int PANE = DRAWER - 26;
 
 	private static final List<Module> SORTED = Client.MODULES.stream().sorted(Comparator.comparing(m -> m.name)).toList();
-	private static final Pattern WITH_SPOT = Pattern.compile("(.+?)\\s+(-?\\d{1,8})\\s+(-?\\d{1,8})");
 
 	private static Tab tab = Tab.ALL;
 
@@ -86,16 +71,14 @@ public final class ClickGui extends Screen {
 	private boolean skipLetter;
 	private final Map<Object, Double> slides = new HashMap<>();
 	private String search = "";
-	/** What the settings panel is showing: a Module, Waypoint or Profile, or null when it's closed. */
-	private Object picked;
+	/** The module the settings panel is showing, or null when it's closed. */
+	private Module picked;
 	private double scroll, shown, setScroll, setShown;
 	private Setting sliding;
 	/** Which of a color's two bars is being dragged. */
 	private boolean shadeBar;
 	/** True while waiting for the key to give whatever the panel is showing. */
 	private boolean binding;
-	/** What Delete was clicked on once. The second click really deletes it. */
-	private Object sure;
 	private long last = System.nanoTime();
 	private double step;
 	/** Animation progress from 0 to 1: the window, the cards coming in, and the settings panel. */
@@ -116,7 +99,6 @@ public final class ClickGui extends Screen {
 		addWidget(box);
 		if (!opened()) Client.CUSTOM_SKIN.rescan();
 		setFocused(box);
-		if (picked != null && !(picked instanceof Module) && !list().contains(picked)) picked = null; // another server, or deleted
 	}
 
 	/** False the first time this menu sets itself up, true when it's only been resized. */
@@ -182,9 +164,7 @@ public final class ClickGui extends Screen {
 		return (gridWidth() - GAP * (columns - 1)) / columns;
 	}
 
-	private List<?> list() {
-		if (tab == Tab.WAYPOINTS) return Places.list();
-		if (tab == Tab.PROFILES) return Profile.ALL;
+	private List<Module> list() {
 		String find = search.toLowerCase();
 		if (!find.isEmpty()) {
 			return SORTED.stream().filter(m -> m.name.toLowerCase().contains(find) || m.description.toLowerCase().contains(find)).toList();
@@ -301,12 +281,9 @@ public final class ClickGui extends Screen {
 		Look.text(g, Look.SNOWFLAKE, x + 16, y + 13, Look.ICE, Look.Type.ICONS);
 		Look.text(g, "SNOWY", x + 33, y + 11, Look.WHITE, Look.Type.TITLE);
 		int sx = gridX(), sw = searchWidth();
-		boolean naming = tab.naming();
 		Look.glass(g, sx, y + 8, sw, 18, 9, Look.fade(Look.ICE, 0.45), Look.GLASS);
-		Look.text(g, naming ? "+" : Look.SEARCH, sx + 8, y + (naming ? 13 : 14), Look.ICE, naming ? Look.Type.BOLD : Look.Type.ICONS);
-		String hint = tab == Tab.WAYPOINTS ? "Name it, Enter saves this spot"
-				: tab == Tab.PROFILES ? "Name it, Enter saves what's on" : "Search features...";
-		String text = search.isEmpty() ? hint : search;
+		Look.text(g, Look.SEARCH, sx + 8, y + 14, Look.ICE, Look.Type.ICONS);
+		String text = search.isEmpty() ? "Search features..." : search;
 		Look.text(g, Look.fit(text, Look.Type.TEXT, sw - 32), sx + 22, y + 13, search.isEmpty() ? Look.FAINT : Look.WHITE, Look.Type.TEXT);
 		if (System.currentTimeMillis() / 500 % 2 == 0) {
 			Look.rect(g, sx + 23 + (search.isEmpty() ? 0 : Look.width(search, Look.Type.TEXT)), y + 12, 1, 10, Look.ICE);
@@ -319,7 +296,7 @@ public final class ClickGui extends Screen {
 	/** Glass buttons down the left: icon, a thin line, the name and an arrow. */
 	private void tabs(GuiGraphicsExtractor g, int mx, int my) {
 		int bx = left() + 10, bw = SIDE - 18, bh = tabStep() - 4, row = top() + HEAD + PAD;
-		boolean searching = !tab.naming() && !search.isEmpty();
+		boolean searching = !search.isEmpty();
 		for (Tab t : Tab.values()) {
 			boolean on = t == tab && !searching;
 			double lit = ease(t, on), hover = ease("tab" + t, in(mx, my, bx, row, bw, bh));
@@ -335,27 +312,21 @@ public final class ClickGui extends Screen {
 	}
 
 	private static String name(Object o) {
-		return o instanceof Module m ? m.name : o instanceof Places.Waypoint w ? w.name : ((Profile) o).name;
+		return ((Module) o).name;
 	}
 
 	private static boolean on(Object o) {
-		return o instanceof Module m ? m.enabled() : o instanceof Places.Waypoint w ? w.shown : ((Profile) o).active();
+		return ((Module) o).enabled();
 	}
 
 	private static String about(Object o) {
-		if (o instanceof Module m) return m.description;
-		if (o instanceof Places.Waypoint w) {
-			return w.world + " " + w.x + " " + w.y + " " + w.z + (w.distance() < 0 ? "" : ", " + Places.far(w.distance()) + " away");
-		}
-		Profile p = (Profile) o;
-		return p.on.size() + (p.on.size() == 1 ? " module" : " modules") + " saved. Click its switch to turn on just those.";
+		return ((Module) o).description;
 	}
 
 	private void grid(GuiGraphicsExtractor g, List<Slot> slots, int mx, int my) {
 		int gx = gridX(), from = gridTop(), to = from + gridHeight();
 		if (slots.isEmpty()) {
-			String none = tab == Tab.WAYPOINTS ? "No waypoints here yet" : tab == Tab.PROFILES ? "No profiles yet"
-					: tab == Tab.ACTIVE && search.isEmpty() ? "Nothing is on" : "Nothing matches that";
+			String none = tab == Tab.ACTIVE && search.isEmpty() ? "Nothing is on" : "Nothing matches that";
 			Look.text(g, none, gx + 2, from + 4, Look.FAINT, Look.Type.TEXT);
 			return;
 		}
@@ -452,15 +423,6 @@ public final class ClickGui extends Screen {
 		return picked instanceof Module m ? m.settings : List.of();
 	}
 
-	private boolean hasKey() {
-		return picked instanceof Module || picked instanceof Profile;
-	}
-
-	private List<String> actions() {
-		if (picked instanceof Profile) return List.of("Save over it", "Delete");
-		return picked instanceof Places.Waypoint ? List.of("Delete") : List.of();
-	}
-
 	private int settingsTop() {
 		return top() + HEAD + 30 + Look.wrap(picked == null ? "" : about(picked), PANE).size() * 9;
 	}
@@ -472,13 +434,9 @@ public final class ClickGui extends Screen {
 		return y;
 	}
 
-	private int actionY(int index) {
-		return settingY(settings().size()) + (hasKey() ? 24 : 0) + index * 22;
-	}
-
 	private double maxSetScroll() {
 		if (picked == null) return 0;
-		int end = actionY(actions().size()) + (int) Math.round(setShown);
+		int end = settingY(settings().size()) + 24 + (int) Math.round(setShown);
 		return Math.max(0, end - (top() + h() - FOOT - 8));
 	}
 
@@ -529,22 +487,10 @@ public final class ClickGui extends Screen {
 				Look.slant(g, px + (w - 5) * part, row + 15.3, 3, 6.7, Look.WHITE);
 			}
 		}
-		if (hasKey()) {
-			int row = settingY(all.size()), key = picked instanceof Module m ? m.key : ((Profile) picked).key;
-			boolean over = in(mx, my, px, row, w, 19);
-			Look.text(g, "Key", px, row + 4, Look.TEXT, Look.Type.TEXT);
-			Look.right(g, binding ? "Press a key" : keyName(key), px + w, row + 4, binding || over ? Look.ICE : Look.WHITE, Look.Type.BOLD);
-		}
-		List<String> actions = actions();
-		for (int i = 0; i < actions.size(); i++) {
-			String text = actions.get(i);
-			boolean delete = text.equals("Delete");
-			if (delete && sure == picked) text = "Click again to delete";
-			int row = actionY(i);
-			Look.glass(g, px, row, w, 18, 6, Look.fade(delete ? Look.BAD : Look.ICE, in(mx, my, px, row, w, 18) ? 0.9 : 0.4), Look.GLASS);
-			Look.text(g, Look.fit(text, Look.Type.BOLD, w - 8), px + (w - Look.width(text, Look.Type.BOLD)) / 2, row + 5,
-					delete ? Look.BAD : Look.WHITE, Look.Type.BOLD);
-		}
+		int keyRow = settingY(all.size());
+		boolean overKey = in(mx, my, px, keyRow, w, 19);
+		Look.text(g, "Key", px, keyRow + 4, Look.TEXT, Look.Type.TEXT);
+		Look.right(g, binding ? "Press a key" : keyName(picked.key), px + w, keyRow + 4, binding || overKey ? Look.ICE : Look.WHITE, Look.Type.BOLD);
 		g.disableScissor();
 		if (maxSetScroll() > 0) {
 			double room = to - from, size = room * room / (room + maxSetScroll());
@@ -585,8 +531,6 @@ public final class ClickGui extends Screen {
 	private boolean click(MouseButtonEvent e) {
 		double mx = e.x(), my = e.y();
 		binding = false;
-		Object asked = sure;
-		sure = null;
 		int x = left(), y = top();
 		if (in(mx, my, x + w() - 29, y + 8, 20, 18)) {
 			onClose();
@@ -619,7 +563,7 @@ public final class ClickGui extends Screen {
 				int sy = gridTop() + s.y() - (int) Math.round(shown), sx = gridX() + s.x();
 				if (s.heading() || !in(mx, my, sx, sy, s.w(), s.h())) continue;
 				if (e.button() == 0 && in(mx, my, switchX(s) - 5, sy, Look.SWITCH_W + 10, s.h())) flip(s.what());
-				else show(s.what());
+				else show((Module) s.what());
 				return true;
 			}
 			return true;
@@ -647,49 +591,13 @@ public final class ClickGui extends Screen {
 			}
 			return true;
 		}
-		if (hasKey() && in(mx, my, px, settingY(all.size()), w, 19)) {
-			binding = true;
-			return true;
-		}
-		List<String> actions = actions();
-		for (int i = 0; i < actions.size(); i++) {
-			if (!in(mx, my, px, actionY(i), w, 18)) continue;
-			if (!actions.get(i).equals("Delete")) ((Profile) picked).copy();
-			else if (sure != picked) sure = picked;
-			else delete();
-			return true;
-		}
+		if (in(mx, my, px, settingY(all.size()), w, 19)) binding = true;
 		return true;
 	}
 
 	private static void flip(Object o) {
-		if (o instanceof Module m) m.setEnabled(!m.enabled());
-		if (o instanceof Profile p) p.use();
-		if (o instanceof Places.Waypoint w) {
-			w.shown = !w.shown;
-			Places.save();
-		}
-	}
-
-	private void delete() {
-		if (picked instanceof Places.Waypoint w) Places.delete(w);
-		else Profile.ALL.remove(picked);
-		show(null);
-	}
-
-	/** Enter in the Waypoints or Profiles tab. */
-	private void create() {
-		String name = search;
-		if (name.isEmpty()) return;
-		if (tab == Tab.PROFILES) {
-			show(Profile.save(name));
-		} else {
-			Matcher m = WITH_SPOT.matcher(name);
-			var me = Module.mc.player.blockPosition();
-			show(m.matches() ? Places.add(m.group(1), "spot", Integer.parseInt(m.group(2)), me.getY(), Integer.parseInt(m.group(3)))
-					: Places.add(name, "spot", me.getX(), me.getY(), me.getZ()));
-		}
-		box.setValue("");
+		Module m = (Module) o;
+		m.setEnabled(!m.enabled());
 	}
 
 	private void slide(double mx) {
@@ -725,8 +633,7 @@ public final class ClickGui extends Screen {
 	public boolean keyPressed(KeyEvent e) {
 		if (binding) {
 			int key = e.key() == GLFW.GLFW_KEY_ESCAPE || e.key() == GLFW.GLFW_KEY_DELETE ? -1 : e.key();
-			if (picked instanceof Module m) m.key = key;
-			else if (picked instanceof Profile p) p.key = key;
+			if (picked != null) picked.key = key;
 			binding = false;
 			skipLetter = true;
 			return true;
@@ -740,10 +647,6 @@ public final class ClickGui extends Screen {
 			show(null);
 			return true;
 		}
-		if (tab.naming() && (e.key() == GLFW.GLFW_KEY_ENTER || e.key() == GLFW.GLFW_KEY_KP_ENTER)) {
-			create();
-			return true;
-		}
 		return super.keyPressed(e);
 	}
 
@@ -754,16 +657,14 @@ public final class ClickGui extends Screen {
 	}
 
 	/** Opens the settings panel on something, or closes it with null. */
-	private void show(Object o) {
+	private void show(Module o) {
 		if (o != picked) setScroll = setShown = 0;
 		picked = o;
-		sure = null;
 		binding = false;
 	}
 
 	private void find(String what) {
 		search = what.strip();
-		if (tab.naming()) return;
 		scroll = shown = 0;
 		page = 0;
 		if (picked != null && !list().contains(picked)) show(null);

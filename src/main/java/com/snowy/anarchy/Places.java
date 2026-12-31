@@ -135,56 +135,6 @@ final class Places {
 		}
 	}
 
-	static final class Waypoints extends Module {
-		final Setting deaths = toggle("Save deaths", true);
-		final Setting range = choice("Show within", "any distance", "1km", "10km", "100km");
-		private boolean dead;
-
-		Waypoints() {
-			super("Waypoints", Category.RENDER, "Marks your saved spots. Add them in the Waypoints tab.");
-		}
-
-		@Override
-		public boolean runsDead() {
-			return true;
-		}
-
-		@Override
-		public void tick() {
-			boolean now = mc.player.isDeadOrDying();
-			if (now && !dead && deaths.on()) {
-				add("Death " + LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm")), "death",
-						mc.player.getBlockX(), mc.player.getBlockY(), mc.player.getBlockZ());
-				String server = server();
-				List<Waypoint> old = ALL.stream().filter(w -> w.kind.equals("death") && w.server.equals(server)).toList();
-				for (int i = 0; i < old.size() - MAX_DEATHS; i++) delete(old.get(i));
-			}
-			dead = now;
-		}
-
-		void draw(GuiGraphicsExtractor g) {
-			Vec3 cam = mc.gameRenderer.getMainCamera().position();
-			double most = range.get() == 0 ? Double.MAX_VALUE : 100 * Math.pow(10, range.get());
-			List<Waypoint> list = list();
-			for (int i = list.size() - 1; i >= 0; i--) { // closest drawn last, on top
-				Waypoint w = list.get(i);
-				double far = w.distance();
-				if (!w.shown || far < 0 || far > most) continue;
-				float[] at = Client.NAME_TAGS.screen(g, w.here().subtract(cam));
-				if (at == null || at[0] < -80 || at[0] > g.guiWidth() + 80 || at[1] < -20 || at[1] > g.guiHeight() + 20) continue;
-				String blocks = far(far);
-				int a = Look.width(w.name, Look.Type.BOLD), wide = a + Look.width(blocks, Look.Type.TEXT) + 25;
-				g.pose().pushMatrix();
-				g.pose().translate(Math.round(at[0] - wide / 2f), Math.round(at[1] - 6));
-				Look.cut(g, 0, 0, wide, 13, 4, Look.OVERLAY);
-				Look.slant(g, 6, 3, 2, 7, w.color());
-				Look.text(g, w.name, 13, 2, Look.WHITE, Look.Type.BOLD);
-				Look.text(g, blocks, 18 + a, 2, Look.DIM, Look.Type.TEXT);
-				g.pose().popMatrix();
-			}
-		}
-	}
-
 	static final class BaseFinder extends Module {
 		/** Bases closer together than this count as one. */
 		private static final int APART = 160;
@@ -193,7 +143,7 @@ final class Places {
 		private int age;
 
 		BaseFinder() {
-			super("Base Finder", Category.RENDER, "Tells you when lots of storage is close together, and saves it as a waypoint.");
+			super("Base Finder", Category.RENDER, "Tells you in chat when lots of storage is close together, and where.");
 		}
 
 		@Override
@@ -256,8 +206,8 @@ final class Places {
 			int[] at = middle(near);
 			String server = server();
 			long n = 1 + ALL.stream().filter(w -> w.kind.equals("base") && w.server.equals(server)).count();
-			add("Base " + n, "base", at[0], at[1], at[2]);
-			mc.player.sendOverlayMessage(Component.literal("Base found: " + near.size() + " storage blocks at " + at[0] + " " + at[2] + ". Saved as Base " + n));
+			add("Base " + n, "base", at[0], at[1], at[2]); // remembered, so the same base isn't reported twice
+			mc.gui.getChat().addMessage(Component.literal("Base found: " + near.size() + " storage blocks at " + at[0] + " " + at[2]));
 			mc.level.playLocalSound(mc.player.getX(), mc.player.getY(), mc.player.getZ(), SoundEvents.NOTE_BLOCK_CHIME.value(), SoundSource.PLAYERS, 1, 0.8f, false);
 		}
 

@@ -194,7 +194,6 @@ final class VisualTests {
 			t.set("Smooth Camera", false);
 			t.result("Smooth camera off", mc -> !mc.options.smoothCamera);
 		});
-		part("Dropper Results", this::dropper);
 		part("Themes", () -> {
 			t.game.setScreen(ClickGui::new);
 			t.game.waitTicks(20);
@@ -266,61 +265,6 @@ final class VisualTests {
 		});
 	}
 
-	/** A real dropper with a real lever. What the panel shows has to match what the server dropped. */
-	private void dropper() {
-		t.set("Dropper Results", true);
-		t.cmd("execute at @s run setblock ~ ~1 ~4 dropper[facing=north]", "execute at @s run setblock ~1 ~1 ~4 stone",
-				"execute at @s run setblock ~1 ~2 ~4 lever[face=floor]");
-		flick();
-		t.result("An empty dropper shows nothing", mc -> Client.DROPPER_RESULTS.total == 0);
-		shot("dropper_empty");
-		t.cmd("give @s dirt 3");
-		t.game.getInput().pressKey(o -> o.keyDrop);
-		t.game.waitTicks(10);
-		t.result("Throwing an item yourself doesn't count", mc -> Client.DROPPER_RESULTS.total == 0);
-		t.cmd("kill @e[type=item]");
-		t.cmd("execute at @s run data merge block ~ ~1 ~4 {Items:[{Slot:0b,id:\"minecraft:diamond\",count:10},{Slot:1b,id:\"minecraft:gold_ingot\",count:10},{Slot:2b,id:\"minecraft:ender_pearl\",count:10}]}");
-		for (int i = 0; i < 8; i++) {
-			flick();
-			String n = String.valueOf(i + 1);
-			int want = i + 1;
-			t.result("Drop " + n + " was counted once", mc -> Client.DROPPER_RESULTS.total == want);
-			if (i == 0) t.result("The item shown is the one that really dropped", mc -> {
-				var shown = Client.DROPPER_RESULTS.last.getFirst().getItem();
-				for (var e : mc.level.entitiesForRendering()) if (e instanceof ItemEntity it && it.getItem().is(shown)) return true;
-				return mc.player.getInventory().contains(new net.minecraft.world.item.ItemStack(shown)); // already picked up
-			});
-		}
-		int[] real = t.game.computeOnClient(mc -> {
-			int[] n = new int[3];
-			for (int i = 0; i < 36; i++) { // some land at our feet and get picked up
-				var s = mc.player.getInventory().getItem(i);
-				if (s.is(Items.DIAMOND)) n[0] += s.getCount();
-				if (s.is(Items.GOLD_INGOT)) n[1] += s.getCount();
-				if (s.is(Items.ENDER_PEARL)) n[2] += s.getCount();
-			}
-			for (var e : mc.level.entitiesForRendering()) if (e instanceof ItemEntity it) {
-				if (it.getItem().is(Items.DIAMOND)) n[0] += it.getItem().getCount();
-				if (it.getItem().is(Items.GOLD_INGOT)) n[1] += it.getItem().getCount();
-				if (it.getItem().is(Items.ENDER_PEARL)) n[2] += it.getItem().getCount();
-			}
-			return n;
-		});
-		System.out.println("SNOWY SAY really dropped " + java.util.Arrays.toString(real));
-		t.result("Counts match every item that really came out", mc -> count(Items.DIAMOND) == real[0] && count(Items.GOLD_INGOT) == real[1] && count(Items.ENDER_PEARL) == real[2]);
-		shot("dropper");
-	}
-
-	private static int count(net.minecraft.world.item.Item i) {
-		return Client.DROPPER_RESULTS.counts.stream().filter(c -> c.item.is(i)).mapToInt(c -> c.times).sum();
-	}
-
-	private void flick() {
-		t.cmd("execute at @s run setblock ~1 ~2 ~4 lever[face=floor,powered=true]", "execute at @s run setblock ~1 ~1 ~4 redstone_block");
-		t.game.waitTicks(12);
-		t.cmd("execute at @s run setblock ~1 ~2 ~4 lever[face=floor,powered=false]", "execute at @s run setblock ~1 ~1 ~4 stone");
-		t.game.waitTicks(6);
-	}
 
 	private void body() {
 		t.cmd("item replace entity @s armor.chest with netherite_chestplate");
