@@ -183,6 +183,27 @@ public final class Util {
 		return false;
 	}
 
+	/**
+	 * Places against a side of a neighbor even when that side is out of sight, like the top of a block
+	 * above your eyes. Returns false if no neighbor is in reach.
+	 */
+	public static boolean placeBlind(BlockPos p, int slot) {
+		Vec3 eye = mc.player.getEyePosition();
+		for (Direction d : Direction.values()) {
+			BlockPos n = p.relative(d);
+			BlockState s = mc.level.getBlockState(n);
+			if (s.canBeReplaced() || s.hasBlockEntity()) continue;
+			Direction face = d.getOpposite();
+			Vec3 point = Vec3.atCenterOf(n).add(face.getStepX() * 0.5, face.getStepY() * 0.5, face.getStepZ() * 0.5);
+			if (eye.distanceTo(point) > mc.player.blockInteractionRange() - 0.1) continue;
+			aimAt(point);
+			useOn(new BlockHitResult(point, face, n, false), slot);
+			claim();
+			return true;
+		}
+		return false;
+	}
+
 	/** 3 blocks, unless Reach makes it longer. */
 	public static double hitRange() {
 		return Client.REACH.enabled() ? mc.player.entityInteractionRange() : Math.min(3, mc.player.entityInteractionRange());

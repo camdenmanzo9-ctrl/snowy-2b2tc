@@ -131,6 +131,10 @@ final class Build {
 				if (Vec3.atCenterOf(p).distanceTo(mc.player.getEyePosition()) > mc.player.blockInteractionRange()) continue;
 				if (Util.place(p, slot)) return; // one block at a time, turning to each
 			}
+			for (BlockPos p : left) {
+				if (me.intersects(new AABB(p)) || !Util.free(p)) continue;
+				if (Util.placeBlind(p, slot)) return;
+			}
 		}
 
 		/** Every spot of the shape, bottom first so each block has something to sit on. */
