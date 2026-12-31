@@ -395,7 +395,7 @@ final class Visuals {
 	}
 
 	static final class Theme extends Module {
-		final Setting style = choice("Style", java.util.Arrays.stream(Look.STYLES).map(Look.Style::name).toArray(String[]::new));
+		final Setting style = choice("Style", java.util.Arrays.stream(Look.STYLES).map(Look.Palette::name).toArray(String[]::new));
 		final Setting own = toggle("Own color", false);
 		final Setting color = color("Color", 280, 30);
 

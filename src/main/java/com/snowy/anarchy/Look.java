@@ -20,17 +20,17 @@ final class Look {
 	static int GLASS = 0xE0150E33, GLASS_LIT = 0xEE271C58;
 
 	/** A look for the menu: its accent color, glass, and the sky behind it (null for none). */
-	record Style(String name, int accent, int glass, int glassLit, String sky) { }
+	record Palette(String name, int accent, int glass, int glassLit, String sky) { }
 
-	static final Style[] STYLES = {
-			new Style("Midnight", 0xFFB394FF, 0xE0150E33, 0xEE271C58, "midnight"),
-			new Style("Aurora", 0xFF6EF0C2, 0xE00A1E26, 0xEE143844, "aurora"),
-			new Style("Sunset", 0xFFFF9A6B, 0xE02A1028, 0xEE47203E, "sunset"),
-			new Style("Ocean", 0xFF7CC4FF, 0xE00A1634, 0xEE142B58, "ocean"),
-			new Style("Sakura", 0xFFFF9CCB, 0xE0281030, 0xEE472050, "sakura"),
-			new Style("Frost", 0xFF8FD3FF, 0xE00B1A2C, 0xEE173250, "frost"),
-			new Style("Plain", 0xFFB394FF, 0xF0161226, 0xF0251E40, null)};
-	static Style style = STYLES[0];
+	static final Palette[] STYLES = {
+			new Palette("Midnight", 0xFFB394FF, 0xE0150E33, 0xEE271C58, "midnight"),
+			new Palette("Aurora", 0xFF6EF0C2, 0xE00A1E26, 0xEE143844, "aurora"),
+			new Palette("Sunset", 0xFFFF9A6B, 0xE02A1028, 0xEE47203E, "sunset"),
+			new Palette("Ocean", 0xFF7CC4FF, 0xE00A1634, 0xEE142B58, "ocean"),
+			new Palette("Sakura", 0xFFFF9CCB, 0xE0281030, 0xEE472050, "sakura"),
+			new Palette("Frost", 0xFF8FD3FF, 0xE00B1A2C, 0xEE173250, "frost"),
+			new Palette("Plain", 0xFFB394FF, 0xF0161226, 0xF0251E40, null)};
+	static Palette style = STYLES[0];
 
 	/** Switches the look. An accent of 0 uses the style's own. */
 	static void use(int index, int accent) {
