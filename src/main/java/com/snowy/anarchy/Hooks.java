@@ -99,6 +99,10 @@ public final class Hooks {
 		return ready && Client.ZOOM.slow.on() ? 1 / Client.ZOOM.times() : 1;
 	}
 
+	public static net.minecraft.world.entity.player.PlayerSkin skin(net.minecraft.world.entity.player.PlayerSkin real) {
+		return ready ? Client.CUSTOM_SKIN.apply(real) : real;
+	}
+
 	public static boolean hideNameTag(Entity e) {
 		return e instanceof Player && Client.NAME_TAGS.enabled();
 	}

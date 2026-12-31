@@ -114,8 +114,14 @@ public final class ClickGui extends Screen {
 		box.setValue(search);
 		box.setResponder(this::find);
 		addWidget(box);
+		if (!opened()) Client.CUSTOM_SKIN.rescan();
 		setFocused(box);
 		if (picked != null && !(picked instanceof Module) && !list().contains(picked)) picked = null; // another server, or deleted
+	}
+
+	/** False the first time this menu sets itself up, true when it's only been resized. */
+	private boolean opened() {
+		return opened > 0;
 	}
 
 	private int w() {
@@ -408,15 +414,29 @@ public final class ClickGui extends Screen {
 
 	private void footer(GuiGraphicsExtractor g, int mx, int my) {
 		int x = left(), y = top() + h() - FOOT;
-		Look.text(g, "Right Shift closes", x + 14, y + 6, Look.DIM, Look.Type.TEXT);
+		boolean overStyle = overTheme(mx, my);
+		Look.glass(g, x + 10, y + 3, SIDE - 18, 15, 7.5, Look.fade(Look.ICE, overStyle ? 0.9 : 0.4), Look.GLASS);
+		Look.round(g, x + 16, y + 7, 7, 7, 3.5, Look.ICE);
+		Look.text(g, Look.style.name(), x + 27, y + 6, overStyle ? Look.WHITE : Look.TEXT, Look.Type.TEXT);
+		Look.text(g, Look.NEXT, x + SIDE - 21 + (overStyle ? 1 : 0), y + 4, overStyle ? Look.ICE : Look.FAINT, Look.Type.ICONS);
+		Look.text(g, "Right Shift closes", gridX(), y + 6, Look.DIM, Look.Type.TEXT);
 		int on = 0;
-		for (Module m : Client.MODULES) if (m.enabled() && m.category != Module.Category.HUD) on++;
+		for (Module m : Client.MODULES) if (m.enabled() && !keepsLook(m)) on++;
 		String count = on + " on";
 		Look.right(g, count, x + w() - 82, y + 7, on > 0 ? Look.ICE : Look.FAINT, Look.Type.TEXT);
 		boolean over = overAllOff(mx, my);
 		Look.glass(g, x + w() - 74, y + 3, 64, 15, 7.5, Look.fade(over ? Look.BAD : Look.ICE, over ? 0.9 : 0.4), Look.GLASS);
 		Look.text(g, Look.POWER, x + w() - 66, y + 6, over ? Look.BAD : Look.DIM, Look.Type.ICONS);
 		Look.text(g, "Turn all off", x + w() - 53, y + 6, over ? Look.WHITE : Look.DIM, Look.Type.TEXT);
+	}
+
+	/** The HUD, theme and skin only change how things look, so Turn all off leaves them alone. */
+	private static boolean keepsLook(Module m) {
+		return m.category == Module.Category.HUD || m == Client.THEME || m == Client.CUSTOM_SKIN;
+	}
+
+	private boolean overTheme(double mx, double my) {
+		return in(mx, my, left() + 10, top() + h() - FOOT + 3, SIDE - 18, 15);
 	}
 
 	private boolean overAllOff(double mx, double my) {
@@ -567,8 +587,14 @@ public final class ClickGui extends Screen {
 			onClose();
 			return true;
 		}
+		if (overTheme(mx, my)) {
+			Client.THEME.setEnabled(true);
+			Client.THEME.style.next();
+			Client.THEME.tick();
+			return true;
+		}
 		if (overAllOff(mx, my)) {
-			for (Module m : Client.MODULES) if (m.category != Module.Category.HUD) m.setEnabled(false);
+			for (Module m : Client.MODULES) if (!keepsLook(m)) m.setEnabled(false);
 			Client.save();
 			return true;
 		}
@@ -743,6 +769,7 @@ public final class ClickGui extends Screen {
 	 * card (or its switch), and "setting:Name" is 80% of the way along that slider in the open panel.
 	 */
 	double[] where(String what, boolean onSwitch) {
+		if (what.equals("theme")) return new double[] {left() + SIDE / 2.0, top() + h() - FOOT + 10};
 		if (what.startsWith("tab:")) {
 			for (Tab t : Tab.values()) {
 				if (t.title.equals(what.substring(4))) return new double[] {left() + 30, top() + HEAD + PAD + t.ordinal() * TAB + (TAB - 4) / 2.0};

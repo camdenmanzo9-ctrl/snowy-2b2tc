@@ -195,6 +195,49 @@ final class VisualTests {
 			t.result("Smooth camera off", mc -> !mc.options.smoothCamera);
 		});
 		part("Dropper Results", this::dropper);
+		part("Themes", () -> {
+			t.game.setScreen(ClickGui::new);
+			t.game.waitTicks(20);
+			for (int i = 0; i < Look.STYLES.length; i++) {
+				String name = Look.STYLES[i].name();
+				t.game.waitTicks(4);
+				t.game.takeScreenshot("theme_" + name);
+				t.result("Theme " + name + " shows", mc -> Look.style.name().equals(name));
+				t.tap(3, "theme", false);
+			}
+			t.result("Theme button goes round back to the first", mc -> Look.style == Look.STYLES[0]);
+			t.game.runOnClient(mc -> mc.screen.onClose());
+			t.game.waitTicks(10);
+		});
+		part("Custom Skin", () -> {
+			t.game.runOnClient(mc -> {
+				// A plain made-up skin: a purple top and a dark bottom.
+				var image = new com.mojang.blaze3d.platform.NativeImage(64, 64, true);
+				for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) image.setPixel(x, y, y < 32 ? 0xFFB06BFF : 0xFF2A1F45);
+				try {
+					image.writeToFile(Visuals.CustomSkin.SKINS.resolve("test purple.png"));
+				} catch (java.io.IOException e) {
+					throw new RuntimeException(e);
+				}
+				image.close();
+			});
+			t.game.setScreen(ClickGui::new);
+			t.game.waitTicks(5);
+			t.game.runOnClient(mc -> mc.screen.onClose());
+			t.game.waitTicks(10);
+			t.result("Skin list finds a skin added while the game runs", mc -> Client.CUSTOM_SKIN.skin.text().equals("test purple"));
+			t.set("Custom Skin", true);
+			t.game.waitTicks(5);
+			t.result("Custom skin is on your player", mc -> mc.getConnection().getPlayerInfo(mc.player.getUUID()).getSkin()
+					.body().texturePath().getNamespace().equals("snowy2b2t"));
+			t.game.runOnClient(mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT));
+			look(0, 10);
+			shot("custom_skin");
+			t.set("Custom Skin", false);
+			t.game.waitTicks(3);
+			t.result("Real skin comes back when it's off", mc -> !mc.getConnection().getPlayerInfo(mc.player.getUUID()).getSkin()
+					.body().texturePath().getNamespace().equals("snowy2b2t"));
+		});
 		part("Menu", () -> {
 			t.set("Theme", true);
 			t.set("Crosshair", true);
@@ -219,7 +262,7 @@ final class VisualTests {
 			double hue = t.game.computeOnClient(mc -> find("Crosshair", "Color").hue());
 			t.game.runOnClient(mc -> System.out.println("SNOWY SAY hue " + hue));
 			t.set("Theme", false);
-			t.result("Theme off goes back to ice blue", mc -> Look.ICE == 0xFF8FD3FF);
+			t.result("Theme off goes back to ice blue", mc -> Look.ICE == Look.NORMAL_ICE);
 		});
 	}
 
