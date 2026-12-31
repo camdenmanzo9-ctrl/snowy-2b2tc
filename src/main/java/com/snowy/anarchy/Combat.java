@@ -21,6 +21,7 @@ import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 
 final class Combat {
@@ -66,6 +67,27 @@ final class Combat {
 			Util.claim();
 			if (mc.player.getAttackStrengthScale(0.5f) < 1 || Client.CRITICALS.enabled() && !Client.CRITICALS.ready()) return;
 			mc.gameMode.attack(mc.player, best);
+			mc.player.swing(InteractionHand.MAIN_HAND);
+		}
+	}
+
+	static final class TriggerBot extends Module {
+		final Setting players = toggle("Players", true);
+		final Setting mobs = toggle("Hostile mobs", false);
+		final Setting charge = slider("Charge %", 100, 50, 100, 5);
+
+		TriggerBot() {
+			super("Trigger Bot", Category.COMBAT, "Hits whoever your crosshair is on when your hit is charged. It never moves your camera.");
+		}
+
+		@Override
+		public void tick() {
+			if (Util.busy() || mc.player.isUsingItem()) return;
+			if (!(mc.hitResult instanceof EntityHitResult hit) || !(hit.getEntity() instanceof LivingEntity l) || !l.isAlive()) return;
+			boolean wanted = l instanceof Player p ? players.on() && Util.isEnemy(p) : mobs.on() && l instanceof Enemy;
+			if (!wanted) return;
+			if (mc.player.getAttackStrengthScale(0.5f) < charge.get() / 100 || Client.CRITICALS.enabled() && !Client.CRITICALS.ready()) return;
+			mc.gameMode.attack(mc.player, l);
 			mc.player.swing(InteractionHand.MAIN_HAND);
 		}
 	}

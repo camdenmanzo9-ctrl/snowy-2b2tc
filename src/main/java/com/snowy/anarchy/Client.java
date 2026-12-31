@@ -80,7 +80,7 @@ public final class Client implements ClientModInitializer {
 			new Traps.AntiAnvil(), new Traps.AntiBed(), new Combat.Surround(), new Traps.SelfTrap(), new Traps.SelfWeb(),
 			new Traps.SelfAnvil(), new Traps.HoleFiller(), new Traps.AutoTrap(), new Traps.AutoWeb(), new Traps.AutoAnvil(),
 			new Combat.CrystalAura(), new Blasts.AnchorAura(), new Blasts.BedAura(), new Blasts.AutoCity(),
-			AUTO_WEAPON, ANTI_KB, CRITICALS, new Combat.KillAura(),
+			AUTO_WEAPON, ANTI_KB, CRITICALS, new Combat.KillAura(), new Combat.TriggerBot(),
 			new Bows.BowAimbot(), new Bows.BowSpam(), new Bows.Quiver(), new Bows.ArrowDodge(),
 			new ElytraFly(), FLY, new Helpers.AirPlace(), new Helpers.LiquidInteract(), new Helpers.GhostHand(), new Helpers.AntiAfk(),
 			new Helpers.AutoClicker(), new Helpers.AutoFish(), new Helpers.BreakDelay(), new Helpers.FastUse(),
