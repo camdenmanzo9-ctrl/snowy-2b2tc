@@ -6,7 +6,7 @@ import java.util.List;
 import net.minecraft.client.Minecraft;
 
 public abstract class Module {
-	public enum Category { COMBAT, PLAYER, RENDER, VISUALS, HUD }
+	public enum Category { COMBAT, PLAYER, BUILD, RENDER, VISUALS, HUD }
 
 	protected static final Minecraft mc = Minecraft.getInstance();
 

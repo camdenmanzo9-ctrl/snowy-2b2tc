@@ -66,6 +66,8 @@ public final class Client implements ClientModInitializer {
 	static final Visuals.Trails TRAILS = new Visuals.Trails();
 	static final Visuals.SmoothCamera SMOOTH_CAMERA = new Visuals.SmoothCamera();
 	static final Visuals.Zoom ZOOM = new Visuals.Zoom();
+	static final Build.AutoMiner AUTO_MINER = new Build.AutoMiner();
+	static final Build.AutoBuilder AUTO_BUILDER = new Build.AutoBuilder();
 	static final Visuals.Theme THEME = new Visuals.Theme();
 	static final Visuals.CustomSkin CUSTOM_SKIN = new Visuals.CustomSkin();
 	static final Hud.Info INFO = new Hud.Info();
@@ -75,7 +77,7 @@ public final class Client implements ClientModInitializer {
 	static final List<Module> MODULES = List.of(
 			new Survival.AutoDisconnect(), new Survival.AutoRespawn(), new Survival.AutoTotem(), OFFHAND,
 			new Survival.NoFall(), new Survival.AutoEat(), new Survival.AutoGap(),
-			new Gear.AutoArmor(), new Gear.ChestSwap(), new Gear.AutoReplenish(), new Gear.AutoTool(), new Build.AutoMiner(), new Build.AutoBuilder(),
+			new Gear.AutoArmor(), new Gear.ChestSwap(), new Gear.AutoReplenish(), new Gear.AutoTool(), AUTO_MINER, AUTO_BUILDER,
 			new Gear.AutoMend(), new Gear.AutoExp(), new Gear.ExpThrower(),
 			new Traps.AntiAnvil(), new Traps.AntiBed(), new Combat.Surround(), new Traps.SelfTrap(), new Traps.SelfWeb(),
 			new Traps.SelfAnvil(), new Traps.HoleFiller(), new Traps.AutoTrap(), new Traps.AutoWeb(), new Traps.AutoAnvil(),
@@ -118,6 +120,7 @@ public final class Client implements ClientModInitializer {
 		Hooks.ready = true;
 		LevelRenderEvents.END_MAIN.register(Render::world);
 		LevelRenderEvents.END_MAIN.register(Visuals::world);
+		LevelRenderEvents.END_MAIN.register(Build::world);
 		LevelRenderEvents.BEFORE_BLOCK_OUTLINE.register(BLOCK_OUTLINE::draw);
 		HudElementRegistry.replaceElement(VanillaHudElements.CROSSHAIR, normal -> (g, time) -> {
 			if (CROSSHAIR.enabled()) CROSSHAIR.draw(g);

@@ -195,22 +195,80 @@ final class VisualTests {
 			t.result("Smooth camera off", mc -> !mc.options.smoothCamera);
 		});
 		part("Auto Miner", () -> {
-			t.cmd("execute at @s run setblock ~ ~1 ~1 stone", "execute at @s run setblock ~ ~ ~1 stone");
-			look(0, 20);
+			int feet = t.game.computeOnClient(mc -> mc.player.blockPosition().getY());
+			t.setting("Auto Miner", "Stop at Y", feet - 3);
 			t.set("Auto Miner", true);
-			t.game.waitTicks(40);
-			t.result("Auto Miner mines what you look at", mc -> mc.level.getBlockState(mc.player.blockPosition().south().above()).isAir()
-					|| mc.level.getBlockState(mc.player.blockPosition().south()).isAir());
-			t.set("Auto Miner", false);
-			t.cmd("execute at @s run fill ~-1 ~ ~2 ~1 ~1 ~6 stone");
-			t.setting("Auto Miner", "Dig a tunnel", 1);
-			t.set("Auto Miner", true);
-			double z = t.game.computeOnClient(mc -> mc.player.getZ());
-			t.game.waitTicks(160);
-			t.result("Tunnel mode digs and walks forward", mc -> mc.player.getZ() > z + 1.5);
-			shot("miner_tunnel");
-			t.set("Auto Miner", false);
-			t.result("Auto Miner lets go of the keys when off", mc -> !mc.options.keyAttack.isDown() && !mc.options.keyUp.isDown());
+			int n = 0;
+			while (n++ < 600 && t.game.computeOnClient(mc -> Client.AUTO_MINER.enabled())) t.game.waitTick();
+			t.result("Auto Miner digs a 3 by 3 hole 3 deep and stops", mc -> {
+				var me = mc.player.blockPosition();
+				for (int y = 1; y <= 3; y++) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
+					if (!mc.level.getBlockState(new net.minecraft.core.BlockPos(me.getX() + dx, feet - y, me.getZ() + dz)).isAir()) return false;
+				}
+				return !Client.AUTO_MINER.enabled();
+			});
+			t.result("You went down with it", mc -> mc.player.blockPosition().getY() <= feet - 3);
+			t.result("Auto Miner lets go of the mouse when off", mc -> !mc.options.keyAttack.isDown());
+			t.game.runOnClient(mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_BACK));
+			look(0, 60);
+			shot("miner_hole");
+		});
+		part("Schematic", () -> {
+			// A small made-up build: a 3 wide, 2 high wall of cobblestone with a glass block in the middle.
+			t.game.runOnClient(mc -> {
+				var root = new net.minecraft.nbt.CompoundTag();
+				var palette = new net.minecraft.nbt.ListTag();
+				for (String name : new String[] {"minecraft:cobblestone", "minecraft:glass"}) {
+					var p = new net.minecraft.nbt.CompoundTag();
+					p.putString("Name", name);
+					palette.add(p);
+				}
+				var blocks = new net.minecraft.nbt.ListTag();
+				for (int x = 0; x < 3; x++) for (int y = 0; y < 2; y++) {
+					var b = new net.minecraft.nbt.CompoundTag();
+					var pos = new net.minecraft.nbt.ListTag();
+					pos.add(net.minecraft.nbt.IntTag.valueOf(x));
+					pos.add(net.minecraft.nbt.IntTag.valueOf(y));
+					pos.add(net.minecraft.nbt.IntTag.valueOf(0));
+					b.put("pos", pos);
+					b.putInt("state", x == 1 && y == 1 ? 1 : 0);
+					blocks.add(b);
+				}
+				root.put("palette", palette);
+				root.put("blocks", blocks);
+				try {
+					java.nio.file.Files.createDirectories(Schematic.DIR);
+					net.minecraft.nbt.NbtIo.writeCompressed(root, Schematic.DIR.resolve("test wall.nbt"));
+				} catch (java.io.IOException e) {
+					throw new RuntimeException(e);
+				}
+			});
+			t.cmd("give @s cobblestone 16", "give @s glass 4");
+			look(0, 0);
+			t.game.setScreen(ClickGui::new);
+			t.game.waitTicks(20);
+			t.tap(3, "tab:Build", false);
+			t.game.waitTicks(15);
+			shot("menu_build");
+			t.result("The schematic shows in the Build tab", mc -> Schematic.all().stream().anyMatch(s -> s.name.equals("test wall") && s.blocks.size() == 6));
+			t.tap(3, "test wall", true);
+			t.game.waitTicks(3);
+			t.result("Its switch starts Auto Builder", mc -> Client.AUTO_BUILDER.enabled());
+			t.game.runOnClient(mc -> mc.screen.onClose());
+			t.game.waitTicks(4);
+			shot("schematic_preview");
+			int n = 0;
+			while (n++ < 300 && t.game.computeOnClient(mc -> Client.AUTO_BUILDER.enabled())) t.game.waitTick();
+			t.result("Auto Builder builds the schematic with the right blocks", mc -> {
+				var corner = mc.player.blockPosition().south();
+				for (int x = 0; x < 3; x++) for (int y = 0; y < 2; y++) {
+					var want = x == 1 && y == 1 ? net.minecraft.world.level.block.Blocks.GLASS : net.minecraft.world.level.block.Blocks.COBBLESTONE;
+					if (!mc.level.getBlockState(corner.west(x).above(y)).is(want)) return false;
+				}
+				return true;
+			});
+			t.game.runOnClient(mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_BACK));
+			shot("schematic_built");
 		});
 		part("Auto Builder", () -> {
 			t.cmd("give @s cobblestone 64");

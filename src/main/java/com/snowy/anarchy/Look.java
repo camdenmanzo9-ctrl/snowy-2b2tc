@@ -63,7 +63,7 @@ final class Look {
 	static final int SKY_W = 1280, SKY_H = 704;
 	static final String SNOWFLAKE = "\uEC0B", SEARCH = "\uEB1C", BOLT = "\uEA38", PIN = "\uEAE8", STACK = "\uEEF7",
 			GRID = "\uEDBA", CLOSE = "\uEB55", BACK = "\uEA60", POWER = "\uEB0D", NEXT = "\uEA61";
-	private static final String[] CATEGORY_ICONS = {"\uF030", "\uEB4D", "\uEA9A", "\uEB01", "\uF02C"};
+	private static final String[] CATEGORY_ICONS = {"\uF030", "\uEB4D", "\uFAFC", "\uEA9A", "\uEB01", "\uF02C"};
 
 	static final double SWITCH_W = 18, SWITCH_H = 10;
 
@@ -250,6 +250,22 @@ final class Look {
 		g.pose().pushMatrix();
 		g.pose().scale(1f / s);
 		g.blit(RenderPipelines.GUI_TEXTURED, sky, x1, y1, 0, 0, x2 - x1, y2 - y1, SKY_W, SKY_H, SKY_W, SKY_H, color);
+		g.pose().popMatrix();
+	}
+
+	static final int DRIFT_W = 1280, DRIFT_H = 300;
+
+	/** The style's moving cloud band. */
+	static void drift(GuiGraphicsExtractor g, double x, double y, double w, double h) {
+		if (style.sky() == null) return;
+		Identifier drift = Identifier.fromNamespaceAndPath("snowy2b2t", "textures/drift_" + style.sky() + ".png");
+		int s = scale(), x1 = (int) Math.round(x * s), y1 = (int) Math.round(y * s);
+		int x2 = (int) Math.round((x + w) * s), y2 = (int) Math.round((y + h) * s);
+		int color = fade(WHITE, alpha * 0.85);
+		if (color >>> 24 == 0) return;
+		g.pose().pushMatrix();
+		g.pose().scale(1f / s);
+		g.blit(RenderPipelines.GUI_TEXTURED, drift, x1, y1, 0, 0, x2 - x1, y2 - y1, DRIFT_W, DRIFT_H, DRIFT_W, DRIFT_H, color);
 		g.pose().popMatrix();
 	}
 
