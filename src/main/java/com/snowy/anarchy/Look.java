@@ -13,12 +13,35 @@ import net.minecraft.resources.Identifier;
 
 /** Colors, fonts and shapes shared by the menu and everything drawn on screen. */
 final class Look {
-	static final int PANEL = 0xFA0B1117, SIDE = 0xFF111A22, RAISED = 0xFF1B2A36, HOVER = 0xFF141E27, LINE = 0xFF22313D, TRACK = 0xFF2A3A47;
-	static final int WHITE = 0xFFFFFFFF, TEXT = 0xFFC9D7E1, DIM = 0xFF8FA5B5, FAINT = 0xFF6F889B, GOOD = 0xFF7FE0AE, WARN = 0xFFFFC857,
-			BAD = 0xFFFF6B6B, OVERLAY = 0xD80B1117;
+	static final int PANEL = 0xF0110B26, SIDE = 0xFF171032, RAISED = 0xFF2A2056, HOVER = 0xFF1C1540, LINE = 0xFF3B2F72, TRACK = 0xFF3A2F6E;
+	static final int WHITE = 0xFFFFFFFF, TEXT = 0xFFDDD6F7, DIM = 0xFFA79DCF, FAINT = 0xFF8077AD, GOOD = 0xFF7FE0AE, WARN = 0xFFFFC857,
+			BAD = 0xFFFF6B8A, OVERLAY = 0xD8110B26;
+	/** The see-through glass the menu's buttons and cards are made of. The theme picks it. */
+	static int GLASS = 0xF0150E33, GLASS_LIT = 0xF7271C58;
+
+	/** A look for the menu: its accent color, glass, and the sky behind it (null for none). */
+	record Palette(String name, int accent, int glass, int glassLit, String sky) { }
+
+	static final Palette[] STYLES = {
+			new Palette("Midnight", 0xFFB394FF, 0xF0150E33, 0xF7271C58, "midnight"),
+			new Palette("Aurora", 0xFF6EF0C2, 0xF00A1E26, 0xF7143844, "aurora"),
+			new Palette("Sunset", 0xFFFF9A6B, 0xF02A1028, 0xF747203E, "sunset"),
+			new Palette("Ocean", 0xFF7CC4FF, 0xF00A1634, 0xF7142B58, "ocean"),
+			new Palette("Sakura", 0xFFFF9CCB, 0xF0281030, 0xF7472050, "sakura"),
+			new Palette("Frost", 0xFF8FD3FF, 0xF00B1A2C, 0xF7173250, "frost"),
+			new Palette("Plain", 0xFFB394FF, 0xF0161226, 0xF0251E40, null)};
+	static Palette style = STYLES[0];
+
+	/** Switches the look. An accent of 0 uses the style's own. */
+	static void use(int index, int accent) {
+		style = STYLES[Math.max(0, Math.min(STYLES.length - 1, index))];
+		ICE = accent != 0 ? accent : style.accent();
+		GLASS = style.glass();
+		GLASS_LIT = style.glassLit();
+	}
 
 	/** The accent color. The Theme module changes it. */
-	static final int NORMAL_ICE = 0xFF8FD3FF;
+	static final int NORMAL_ICE = 0xFFB394FF;
 	static int ICE = NORMAL_ICE;
 
 	/** Each font has three sharpness levels, matched to the GUI scale. */
@@ -36,8 +59,13 @@ final class Look {
 	}
 
 	private static final Identifier ROUND = Identifier.fromNamespaceAndPath("snowy2b2t", "textures/round.png");
-	static final String SNOWFLAKE = "\uEC0B", SEARCH = "\uEB1C", BOLT = "\uEA38", PIN = "\uEAE8", STACK = "\uEEF7";
+	/** The skies behind the menu, one per style. Their corners are already rounded. */
+	static final int SKY_W = 1280, SKY_H = 704;
+	static final String SNOWFLAKE = "\uEC0B", SEARCH = "\uEB1C", BOLT = "\uEA38", PIN = "\uEAE8", STACK = "\uEEF7",
+			GRID = "\uEDBA", CLOSE = "\uEB55", BACK = "\uEA60", POWER = "\uEB0D", NEXT = "\uEA61";
 	private static final String[] CATEGORY_ICONS = {"\uF030", "\uEB4D", "\uEA9A", "\uEB01", "\uF02C"};
+
+	static final double SWITCH_W = 18, SWITCH_H = 10;
 
 	/** Everything drawn gets multiplied by this, so the menu can fade as one piece. */
 	static double alpha = 1;
@@ -206,6 +234,43 @@ final class Look {
 			solid(g, from + (part > 0 ? 1 : 0), y1 + i, from + wide, y1 + i + 1, color);
 		}
 		g.pose().popMatrix();
+	}
+
+	/** The style's sky, stretched to fill this box. */
+	static void sky(GuiGraphicsExtractor g, double x, double y, double w, double h) {
+		if (style.sky() == null) {
+			round(g, x, y, w, h, 12, PANEL);
+			return;
+		}
+		Identifier sky = Identifier.fromNamespaceAndPath("snowy2b2t", "textures/sky_" + style.sky() + ".png");
+		int s = scale(), x1 = (int) Math.round(x * s), y1 = (int) Math.round(y * s);
+		int x2 = (int) Math.round((x + w) * s), y2 = (int) Math.round((y + h) * s);
+		int color = fade(WHITE, alpha);
+		if (color >>> 24 == 0) return;
+		g.pose().pushMatrix();
+		g.pose().scale(1f / s);
+		g.blit(RenderPipelines.GUI_TEXTURED, sky, x1, y1, 0, 0, x2 - x1, y2 - y1, SKY_W, SKY_H, SKY_W, SKY_H, color);
+		g.pose().popMatrix();
+	}
+
+	/** A glass box with a thin glowing edge. */
+	static void glass(GuiGraphicsExtractor g, double x, double y, double w, double h, double r, int edge, int fill) {
+		round(g, x, y, w, h, r, edge);
+		round(g, x + 1, y + 1, w - 2, h - 2, Math.max(0, r - 1), fill);
+	}
+
+	/** The soft light around something that's lit up. */
+	static void glow(GuiGraphicsExtractor g, double x, double y, double w, double h, double r, double strength) {
+		if (strength < 0.02) return;
+		for (int i = 1; i <= 3; i++) round(g, x - i * 1.5, y - i * 1.5, w + i * 3, h + i * 3, r + i * 1.5, fade(ICE, 0.07 * strength));
+	}
+
+	/** The sliding on/off switch on a card. */
+	static void toggle(GuiGraphicsExtractor g, double x, double y, double on) {
+		round(g, x, y, SWITCH_W, SWITCH_H, SWITCH_H / 2, mix(TRACK, ICE, on));
+		if (on > 0.02) round(g, x - 1, y - 1, SWITCH_W + 2, SWITCH_H + 2, SWITCH_H / 2 + 1, fade(ICE, 0.12 * on));
+		g.nextStratum(); // the game may reorder pieces, so this keeps the knob on top
+		round(g, x + 1.5 + on * (SWITCH_W - SWITCH_H), y + 1.5, SWITCH_H - 3, SWITCH_H - 3, (SWITCH_H - 3) / 2.0, mix(DIM, WHITE, on));
 	}
 
 	/** The little slash that lights up when something is on. */

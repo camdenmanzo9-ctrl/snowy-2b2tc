@@ -55,7 +55,6 @@ public final class Client implements ClientModInitializer {
 	static final Render.StorageEsp STORAGE_ESP = new Render.StorageEsp();
 	static final Render.Tracers TRACERS = new Render.Tracers();
 	static final Render.NameTags NAME_TAGS = new Render.NameTags();
-	static final Places.Waypoints WAYPOINTS = new Places.Waypoints();
 	static final Places.BaseFinder BASE_FINDER = new Places.BaseFinder();
 	static final Visuals.Crosshair CROSSHAIR = new Visuals.Crosshair();
 	static final Visuals.HitEffects HIT_EFFECTS = new Visuals.HitEffects();
@@ -67,7 +66,8 @@ public final class Client implements ClientModInitializer {
 	static final Visuals.Trails TRAILS = new Visuals.Trails();
 	static final Visuals.SmoothCamera SMOOTH_CAMERA = new Visuals.SmoothCamera();
 	static final Visuals.Zoom ZOOM = new Visuals.Zoom();
-	static final DropperResults DROPPER_RESULTS = new DropperResults();
+	static final Visuals.Theme THEME = new Visuals.Theme();
+	static final Visuals.CustomSkin CUSTOM_SKIN = new Visuals.CustomSkin();
 	static final Hud.Info INFO = new Hud.Info();
 	static final Hud.ModuleList MODULE_LIST = new Hud.ModuleList();
 
@@ -75,7 +75,7 @@ public final class Client implements ClientModInitializer {
 	static final List<Module> MODULES = List.of(
 			new Survival.AutoDisconnect(), new Survival.AutoRespawn(), new Survival.AutoTotem(), OFFHAND,
 			new Survival.NoFall(), new Survival.AutoEat(), new Survival.AutoGap(),
-			new Gear.AutoArmor(), new Gear.ChestSwap(), new Gear.AutoReplenish(), new Gear.AutoTool(),
+			new Gear.AutoArmor(), new Gear.ChestSwap(), new Gear.AutoReplenish(), new Gear.AutoTool(), new Build.AutoMiner(), new Build.AutoBuilder(),
 			new Gear.AutoMend(), new Gear.AutoExp(), new Gear.ExpThrower(),
 			new Traps.AntiAnvil(), new Traps.AntiBed(), new Combat.Surround(), new Traps.SelfTrap(), new Traps.SelfWeb(),
 			new Traps.SelfAnvil(), new Traps.HoleFiller(), new Traps.AutoTrap(), new Traps.AutoWeb(), new Traps.AutoAnvil(),
@@ -85,9 +85,9 @@ public final class Client implements ClientModInitializer {
 			new ElytraFly(), FLY, new Helpers.AirPlace(), new Helpers.LiquidInteract(), new Helpers.GhostHand(), new Helpers.AntiAfk(),
 			new Helpers.AutoClicker(), new Helpers.AutoFish(), new Helpers.BreakDelay(), new Helpers.FastUse(),
 			new Helpers.Rotation(), FAKE_PLAYER, MIDDLE_CLICK, NAME_PROTECT, NO_INTERACT, NO_MINING_TRACE, PORTALS, REACH,
-			PLAYER_ESP, STORAGE_ESP, TRACERS, NAME_TAGS, FREECAM, new Render.Fullbright(), WAYPOINTS, BASE_FINDER,
-			CROSSHAIR, HIT_EFFECTS, HIT_COLOR, HAND_VIEW, BLOCK_OUTLINE, SKY, PLAYER_GLOW, TRAILS, new Visuals.Theme(),
-			SMOOTH_CAMERA, ZOOM, DROPPER_RESULTS,
+			PLAYER_ESP, STORAGE_ESP, TRACERS, NAME_TAGS, FREECAM, new Render.Fullbright(), BASE_FINDER,
+			CROSSHAIR, HIT_EFFECTS, HIT_COLOR, HAND_VIEW, BLOCK_OUTLINE, SKY, PLAYER_GLOW, TRAILS, THEME, CUSTOM_SKIN,
+			SMOOTH_CAMERA, ZOOM,
 			INFO, MODULE_LIST);
 
 	private static final Set<Integer> HELD = new HashSet<>();
@@ -97,7 +97,6 @@ public final class Client implements ClientModInitializer {
 	public void onInitializeClient() {
 		INFO.setEnabled(true);
 		MODULE_LIST.setEnabled(true);
-		WAYPOINTS.setEnabled(true);
 		load();
 		KeyMapping menu = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.snowy2b2t.menu",
 				InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT,
@@ -133,7 +132,6 @@ public final class Client implements ClientModInitializer {
 			if (m.key < 0) continue;
 			if (!InputConstants.isKeyDown(mc.getWindow(), m.key)) HELD.remove(m.key);
 		}
-		for (Profile p : Profile.ALL) if (p.key >= 0 && !InputConstants.isKeyDown(mc.getWindow(), p.key)) HELD.remove(p.key);
 		Set<Integer> pressed = new HashSet<>();
 		for (Module m : MODULES) {
 			if (m.holds() || m.key < 0 || HELD.contains(m.key) || !InputConstants.isKeyDown(mc.getWindow(), m.key)) continue;
@@ -142,16 +140,6 @@ public final class Client implements ClientModInitializer {
 				m.setEnabled(!m.enabled());
 				mc.player.sendOverlayMessage(Component.literal(m.name + (m.enabled() ? " on" : " off")));
 				save();
-			}
-		}
-		for (Profile p : Profile.ALL) {
-			if (p.key < 0 || HELD.contains(p.key) || !InputConstants.isKeyDown(mc.getWindow(), p.key)) continue;
-			pressed.add(p.key);
-			if (mc.screen == null) {
-				p.use();
-				mc.player.sendOverlayMessage(Component.literal("Profile: " + p.name));
-				save();
-				break;
 			}
 		}
 		HELD.addAll(pressed);
@@ -192,7 +180,6 @@ public final class Client implements ClientModInitializer {
 		JsonArray friends = new JsonArray();
 		FRIENDS.forEach(friends::add);
 		root.add("friends", friends);
-		root.add("profiles", Profile.toJson());
 		try {
 			Files.writeString(FILE, new GsonBuilder().setPrettyPrinting().create().toJson(root));
 		} catch (IOException e) {
@@ -216,7 +203,6 @@ public final class Client implements ClientModInitializer {
 				}
 			}
 			for (JsonElement e : root.getAsJsonArray("friends")) FRIENDS.add(e.getAsString());
-			if (root.has("profiles")) Profile.fromJson(root.getAsJsonArray("profiles"));
 		} catch (IOException | RuntimeException e) {
 			LOG.warn("Couldn't read settings, using defaults", e);
 		}

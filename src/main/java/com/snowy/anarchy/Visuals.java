@@ -395,15 +395,17 @@ final class Visuals {
 	}
 
 	static final class Theme extends Module {
+		final Setting style = choice("Style", java.util.Arrays.stream(Look.STYLES).map(Look.Palette::name).toArray(String[]::new));
+		final Setting own = toggle("Own color", false);
 		final Setting color = color("Color", 280, 30);
 
 		Theme() {
-			super("Theme", Category.VISUALS, "Changes the ice blue in this menu and on the HUD.");
+			super("Theme", Category.VISUALS, "Picks the look of this menu and the HUD: the sky, the glass and the accent color.");
 		}
 
 		@Override
 		public void tick() {
-			Look.ICE = color.rgb();
+			Look.use((int) style.get(), own.on() ? color.rgb() : 0);
 		}
 
 		@Override
@@ -413,7 +415,90 @@ final class Visuals {
 
 		@Override
 		protected void onDisable() {
-			Look.ICE = Look.NORMAL_ICE;
+			Look.use(0, 0);
+		}
+	}
+
+	/** Your own skin and cape from files, on your screen only. Everyone else still sees your real skin. */
+	static final class CustomSkin extends Module {
+		static final java.nio.file.Path SKINS = net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("snowy2b2t").resolve("skins");
+		static final java.nio.file.Path CAPES = SKINS.resolveSibling("capes");
+		private static final String NONE = "None";
+		final Setting skin = choice("Skin", files(SKINS, "Add a skin first"));
+		final Setting slim = toggle("Slim arms", false);
+		final Setting cape = choice("Cape", files(CAPES, NONE));
+		private final Map<java.nio.file.Path, net.minecraft.core.ClientAsset.Texture> loaded = new HashMap<>();
+		private net.minecraft.core.ClientAsset.Texture body, back;
+		private int made;
+
+		CustomSkin() {
+			super("Custom Skin", Category.VISUALS, "Wears a skin and cape from your skins and capes folders. Only you see it.");
+		}
+
+		/** The picture files in a folder, without .png. The folder is made if it isn't there. */
+		private static String[] files(java.nio.file.Path dir, String empty) {
+			java.util.List<String> names = new java.util.ArrayList<>();
+			if (empty.equals(NONE)) names.add(NONE);
+			try {
+				java.nio.file.Files.createDirectories(dir);
+				try (var all = java.nio.file.Files.list(dir)) {
+					all.map(p -> p.getFileName().toString()).filter(n -> n.toLowerCase(java.util.Locale.ROOT).endsWith(".png"))
+							.sorted(String.CASE_INSENSITIVE_ORDER).limit(40).forEach(n -> names.add(n.substring(0, n.length() - 4)));
+				}
+			} catch (java.io.IOException e) {
+				Client.LOG.warn("Couldn't read {}", dir, e);
+			}
+			if (names.isEmpty()) names.add(empty);
+			return names.toArray(String[]::new);
+		}
+
+		/** Looks in the folders again, so a skin you just added shows up. */
+		void rescan() {
+			skin.choices(files(SKINS, "Add a skin first"));
+			cape.choices(files(CAPES, NONE));
+			loaded.clear();
+		}
+
+		@Override
+		public void tick() {
+			body = texture(SKINS, skin.text(), true);
+			back = cape.text().equals(NONE) ? null : texture(CAPES, cape.text(), false);
+		}
+
+		@Override
+		protected void onDisable() {
+			body = back = null;
+		}
+
+		private net.minecraft.core.ClientAsset.Texture texture(java.nio.file.Path dir, String name, boolean isSkin) {
+			java.nio.file.Path file = dir.resolve(name + ".png");
+			if (loaded.containsKey(file)) return loaded.get(file);
+			net.minecraft.core.ClientAsset.Texture t = null;
+			if (java.nio.file.Files.isRegularFile(file)) {
+				try (var in = java.nio.file.Files.newInputStream(file)) {
+					var image = com.mojang.blaze3d.platform.NativeImage.read(in);
+					if (isSkin && (image.getWidth() != 64 || image.getHeight() != 64)) {
+						Client.LOG.warn("{} isn't a 64x64 skin, so it was skipped", file.getFileName());
+						image.close();
+					} else {
+						var id = net.minecraft.resources.Identifier.fromNamespaceAndPath("snowy2b2t", "custom/" + made++);
+						mc.getTextureManager().register(id, new DynamicTexture(() -> "snowy2b2t custom " + name, image));
+						t = new net.minecraft.core.ClientAsset.ResourceTexture(id, id);
+					}
+				} catch (java.io.IOException | RuntimeException e) {
+					Client.LOG.warn("Couldn't load {}", file, e);
+				}
+			}
+			loaded.put(file, t);
+			return t;
+		}
+
+		net.minecraft.world.entity.player.PlayerSkin apply(net.minecraft.world.entity.player.PlayerSkin real) {
+			if (!enabled() || body == null && back == null) return real;
+			var model = body == null ? real.model()
+					: slim.on() ? net.minecraft.world.entity.player.PlayerModelType.SLIM : net.minecraft.world.entity.player.PlayerModelType.WIDE;
+			return new net.minecraft.world.entity.player.PlayerSkin(body != null ? body : real.body(), back != null ? back : real.cape(),
+					back != null ? back : real.elytra(), model, real.secure());
 		}
 	}
 

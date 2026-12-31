@@ -15,6 +15,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantments;
@@ -74,21 +75,53 @@ final class Combat {
 	static final class TriggerBot extends Module {
 		final Setting players = toggle("Players", true);
 		final Setting mobs = toggle("Hostile mobs", false);
+		final Setting weapon = toggle("Weapon only", true);
 		final Setting charge = slider("Charge %", 100, 50, 100, 5);
+		final Setting fastest = slider("Min delay ms", 40, 0, 300, 10);
+		final Setting slowest = slider("Max delay ms", 110, 0, 300, 10);
+		final Setting fall = toggle("Wait to fall", false);
+		private Entity target;
+		private long fireAt;
 
 		TriggerBot() {
-			super("Trigger Bot", Category.COMBAT, "Hits whoever your crosshair is on when your hit is charged. It never moves your camera.");
+			super("Trigger Bot", Category.COMBAT, "Hits whoever your crosshair is on, after a short random delay. It never moves your camera.");
 		}
 
 		@Override
 		public void tick() {
-			if (Util.busy() || mc.player.isUsingItem()) return;
-			if (!(mc.hitResult instanceof EntityHitResult hit) || !(hit.getEntity() instanceof LivingEntity l) || !l.isAlive()) return;
-			boolean wanted = l instanceof Player p ? players.on() && Util.isEnemy(p) : mobs.on() && l instanceof Enemy;
-			if (!wanted) return;
-			if (mc.player.getAttackStrengthScale(0.5f) < charge.get() / 100 || Client.CRITICALS.enabled() && !Client.CRITICALS.ready()) return;
+			if (mc.screen != null || Util.busy() || mc.player.isUsingItem()) {
+				target = null;
+				return;
+			}
+			if (!(mc.hitResult instanceof EntityHitResult hit) || !(hit.getEntity() instanceof LivingEntity l) || !l.isAlive()
+					|| !(l instanceof Player p ? players.on() && Util.isEnemy(p) : mobs.on() && l instanceof Enemy)) {
+				target = null;
+				return;
+			}
+			if (weapon.on() && !holdingWeapon()) return;
+			long now = System.currentTimeMillis();
+			if (l != target) {
+				target = l;
+				fireAt = now + delay();
+			}
+			if (now < fireAt || mc.player.getAttackStrengthScale(0.5f) < charge.get() / 100) return;
+			if (Client.CRITICALS.enabled() && !Client.CRITICALS.ready()) return;
+			// Still going up after a jump: waiting until you fall makes it a critical hit.
+			if (fall.on() && !mc.player.onGround() && !mc.player.isInWater() && mc.player.getDeltaMovement().y > -0.08) return;
 			mc.gameMode.attack(mc.player, l);
 			mc.player.swing(InteractionHand.MAIN_HAND);
+			fireAt = now + delay();
+		}
+
+		/** Somewhere between the two delays, so it doesn't hit on the exact same beat every time. */
+		private long delay() {
+			double lo = Math.min(fastest.get(), slowest.get()), hi = Math.max(fastest.get(), slowest.get());
+			return Math.round(lo + Math.random() * (hi - lo));
+		}
+
+		private static boolean holdingWeapon() {
+			ItemStack held = mc.player.getMainHandItem();
+			return held.is(ItemTags.SWORDS) || held.is(ItemTags.AXES) || held.is(Items.MACE) || held.is(Items.TRIDENT);
 		}
 	}
 

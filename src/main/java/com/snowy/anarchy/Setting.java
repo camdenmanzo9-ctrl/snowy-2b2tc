@@ -3,8 +3,9 @@ package com.snowy.anarchy;
 /** A slider, a color, a list of choices, or an on/off switch when it goes from 0 to 1 in steps of 1. */
 public final class Setting {
 	public final String name;
-	public final double min, max, step;
-	private final String[] choices;
+	public final double min, step;
+	public double max;
+	private String[] choices;
 	private boolean color;
 	private double value;
 
@@ -24,6 +25,14 @@ public final class Setting {
 		this.max = max;
 		this.step = step;
 		set(value);
+	}
+
+	/** Swaps the list of choices, keeping the same one picked if it's still there. */
+	void choices(String[] now) {
+		String was = text();
+		choices = now;
+		max = now.length - 1;
+		value = Math.max(0, java.util.Arrays.asList(now).indexOf(was));
 	}
 
 	public Setting(String name, boolean on) {

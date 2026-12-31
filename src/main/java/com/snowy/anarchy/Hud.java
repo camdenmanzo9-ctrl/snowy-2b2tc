@@ -19,12 +19,10 @@ final class Hud {
 	static void draw(GuiGraphicsExtractor g, DeltaTracker time) {
 		var mc = Module.mc;
 		if (mc.player == null || mc.level == null || mc.options.hideGui) return;
-		if (Client.WAYPOINTS.enabled()) Client.WAYPOINTS.draw(g);
 		if (Client.HIT_EFFECTS.enabled()) Client.HIT_EFFECTS.draw(g);
 		if (Client.NAME_TAGS.enabled()) Client.NAME_TAGS.draw(g);
 		if (Client.INFO.enabled()) Client.INFO.draw(g);
 		if (Client.MODULE_LIST.enabled()) Client.MODULE_LIST.draw(g);
-		if (Client.DROPPER_RESULTS.enabled()) Client.DROPPER_RESULTS.draw(g);
 	}
 
 	static final class Info extends Module {
