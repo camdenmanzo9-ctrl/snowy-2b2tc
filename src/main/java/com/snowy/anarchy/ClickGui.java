@@ -72,7 +72,7 @@ public final class ClickGui extends Screen {
 	}
 
 	static final int MAX_W = 580, MAX_H = 320, SIDE = 124, HEAD = 32, FOOT = 21, PAD = 10;
-	static final int CARD_H = 34, GAP = 6, NARROWEST_CARD = 132, DRAWER = 158, HEADING = 19, TAB = 23;
+	static final int CARD_H = 39, GAP = 6, NARROWEST_CARD = 132, DRAWER = 158, HEADING = 19, TAB = 23;
 	private static final int PANE = DRAWER - 26;
 
 	private static final List<Module> SORTED = Client.MODULES.stream().sorted(Comparator.comparing(m -> m.name)).toList();
@@ -138,6 +138,11 @@ public final class ClickGui extends Screen {
 
 	private int top() {
 		return (height - h()) / 2;
+	}
+
+	/** How far apart the tabs are. They squeeze together a little on small screens. */
+	private int tabStep() {
+		return Math.min(TAB, (h() - HEAD - FOOT - PAD - 6) / Tab.values().length);
 	}
 
 	private int gridX() {
@@ -313,7 +318,7 @@ public final class ClickGui extends Screen {
 
 	/** Glass buttons down the left: icon, a thin line, the name and an arrow. */
 	private void tabs(GuiGraphicsExtractor g, int mx, int my) {
-		int bx = left() + 10, bw = SIDE - 18, bh = TAB - 4, row = top() + HEAD + PAD;
+		int bx = left() + 10, bw = SIDE - 18, bh = tabStep() - 4, row = top() + HEAD + PAD;
 		boolean searching = !tab.naming() && !search.isEmpty();
 		for (Tab t : Tab.values()) {
 			boolean on = t == tab && !searching;
@@ -321,11 +326,11 @@ public final class ClickGui extends Screen {
 			Look.glow(g, bx, row, bw, bh, 7, lit);
 			Look.glass(g, bx, row, bw, bh, 7, Look.fade(Look.ICE, 0.3 + 0.6 * Math.max(lit, hover * 0.6)),
 					Look.mix(Look.GLASS, Look.GLASS_LIT, Math.max(lit, hover * 0.5)));
-			Look.text(g, t.icon(), bx + 6, row + 3, Look.mix(Look.DIM, Look.ICE, Math.max(lit, hover)), Look.Type.ICONS);
+			Look.text(g, t.icon(), bx + 6, row + bh / 2 - 6, Look.mix(Look.DIM, Look.ICE, Math.max(lit, hover)), Look.Type.ICONS);
 			Look.rect(g, bx + 21, row + 4, 0.6, bh - 8, Look.fade(Look.ICE, 0.5));
-			Look.text(g, t.title, bx + 27, row + 5, Look.mix(Look.TEXT, Look.WHITE, lit), on ? Look.Type.BOLD : Look.Type.TEXT);
-			Look.text(g, Look.NEXT, bx + bw - 13 + (int) Math.round(hover * 1.5), row + 3, Look.mix(Look.FAINT, Look.ICE, Math.max(lit, hover)), Look.Type.ICONS);
-			row += TAB;
+			Look.text(g, t.title, bx + 27, row + bh / 2 - 4, Look.mix(Look.TEXT, Look.WHITE, lit), on ? Look.Type.BOLD : Look.Type.TEXT);
+			Look.text(g, Look.NEXT, bx + bw - 13 + (int) Math.round(hover * 1.5), row + bh / 2 - 6, Look.mix(Look.FAINT, Look.ICE, Math.max(lit, hover)), Look.Type.ICONS);
+			row += tabStep();
 		}
 	}
 
@@ -397,12 +402,12 @@ public final class ClickGui extends Screen {
 		Look.glow(g, x, y, w, s.h(), 8, onNow * 0.6);
 		Look.glass(g, x, y, w, s.h(), 8, Look.fade(Look.ICE, 0.22 + 0.5 * Math.max(onNow, lift)), Look.mix(Look.GLASS, Look.GLASS_LIT, lift));
 		int text = w - 20 - (int) Look.SWITCH_W - 8;
-		Look.text(g, Look.fit(name(o), Look.Type.BOLD, text), x + 10, y + 6,
+		Look.text(g, Look.fit(name(o), Look.Type.BOLD, text), x + 10, y + 7,
 				Look.mix(Look.DIM, Look.WHITE, Math.max(onNow, Math.max(hover, open) * 0.7)), Look.Type.BOLD);
 		List<String> lines = Look.wrap(about(o), text);
 		for (int i = 0; i < Math.min(2, lines.size()); i++) {
 			String line = i == 1 && lines.size() > 2 ? Look.fit(lines.get(1) + " " + lines.get(2), Look.Type.TEXT, text) : lines.get(i);
-			Look.text(g, line, x + 10, y + 17 + i * 9, Look.FAINT, Look.Type.TEXT);
+			Look.text(g, line, x + 10, y + 18 + i * 9, Look.FAINT, Look.Type.TEXT);
 		}
 		boolean overSwitch = over && in(mx, my, switchX(s) - 5, y, Look.SWITCH_W + 10, s.h());
 		Look.toggle(g, switchX(s), y + (s.h() - Look.SWITCH_H) / 2, Math.max(onNow, overSwitch && !lit ? 0.14 : 0));
@@ -601,7 +606,7 @@ public final class ClickGui extends Screen {
 		if (picked != null && mx >= drawerX() && my >= y + HEAD && my < y + h() - FOOT) return drawerClick(mx, my);
 		int row = top() + HEAD + PAD;
 		for (Tab t : Tab.values()) {
-			if (!in(mx, my, x + 10, row + t.ordinal() * TAB, SIDE - 18, TAB - 4)) continue;
+			if (!in(mx, my, x + 10, row + t.ordinal() * tabStep(), SIDE - 18, tabStep() - 4)) continue;
 			if (t != tab || !search.isEmpty()) page = 0;
 			tab = t;
 			box.setValue("");
@@ -772,7 +777,7 @@ public final class ClickGui extends Screen {
 		if (what.equals("theme")) return new double[] {left() + SIDE / 2.0, top() + h() - FOOT + 10};
 		if (what.startsWith("tab:")) {
 			for (Tab t : Tab.values()) {
-				if (t.title.equals(what.substring(4))) return new double[] {left() + 30, top() + HEAD + PAD + t.ordinal() * TAB + (TAB - 4) / 2.0};
+				if (t.title.equals(what.substring(4))) return new double[] {left() + 30, top() + HEAD + PAD + t.ordinal() * tabStep() + (tabStep() - 4) / 2.0};
 			}
 		}
 		if (what.startsWith("setting:")) {

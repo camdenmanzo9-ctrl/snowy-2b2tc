@@ -87,7 +87,7 @@ public final class GameTest implements FabricClientGameTest {
 			set("Criticals", false);
 			for (boolean aimed : new boolean[] {false, true}) {
 				reset();
-				cmd("give @s diamond_sword", "execute at @s run summon zombie ~ ~ ~2 {NoAI:1b,Silent:1b,Health:8f}");
+				cmd("item replace entity @s weapon.mainhand with diamond_sword", "execute at @s run summon zombie ~ ~ ~2 {NoAI:1b,Silent:1b,Health:8f}");
 				game.waitTicks(10);
 				game.runOnClient(mc -> {
 					mc.player.setYRot(aimed ? 0 : 90);
@@ -327,6 +327,10 @@ public final class GameTest implements FabricClientGameTest {
 			game.takeScreenshot("search_" + scale);
 			String slider = game.computeOnClient(mc -> find("Elytra Fly").settings.stream()
 					.filter(x -> !x.isSwitch() && !x.isChoice() && !x.isColor()).findFirst().orElseThrow().name);
+			game.runOnClient(mc -> {
+				Setting x = find("Elytra Fly").settings.stream().filter(y -> y.name.equals(slider)).findFirst().orElseThrow();
+				x.set(x.min);
+			});
 			double before = game.computeOnClient(mc -> find("Elytra Fly").settings.stream().filter(x -> x.name.equals(slider)).findFirst().orElseThrow().get());
 			tap(scale, "setting:" + slider, false);
 			game.waitTicks(3);

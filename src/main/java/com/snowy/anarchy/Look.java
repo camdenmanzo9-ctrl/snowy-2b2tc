@@ -17,18 +17,18 @@ final class Look {
 	static final int WHITE = 0xFFFFFFFF, TEXT = 0xFFDDD6F7, DIM = 0xFFA79DCF, FAINT = 0xFF8077AD, GOOD = 0xFF7FE0AE, WARN = 0xFFFFC857,
 			BAD = 0xFFFF6B8A, OVERLAY = 0xD8110B26;
 	/** The see-through glass the menu's buttons and cards are made of. The theme picks it. */
-	static int GLASS = 0xE0150E33, GLASS_LIT = 0xEE271C58;
+	static int GLASS = 0xF0150E33, GLASS_LIT = 0xF7271C58;
 
 	/** A look for the menu: its accent color, glass, and the sky behind it (null for none). */
 	record Palette(String name, int accent, int glass, int glassLit, String sky) { }
 
 	static final Palette[] STYLES = {
-			new Palette("Midnight", 0xFFB394FF, 0xE0150E33, 0xEE271C58, "midnight"),
-			new Palette("Aurora", 0xFF6EF0C2, 0xE00A1E26, 0xEE143844, "aurora"),
-			new Palette("Sunset", 0xFFFF9A6B, 0xE02A1028, 0xEE47203E, "sunset"),
-			new Palette("Ocean", 0xFF7CC4FF, 0xE00A1634, 0xEE142B58, "ocean"),
-			new Palette("Sakura", 0xFFFF9CCB, 0xE0281030, 0xEE472050, "sakura"),
-			new Palette("Frost", 0xFF8FD3FF, 0xE00B1A2C, 0xEE173250, "frost"),
+			new Palette("Midnight", 0xFFB394FF, 0xF0150E33, 0xF7271C58, "midnight"),
+			new Palette("Aurora", 0xFF6EF0C2, 0xF00A1E26, 0xF7143844, "aurora"),
+			new Palette("Sunset", 0xFFFF9A6B, 0xF02A1028, 0xF747203E, "sunset"),
+			new Palette("Ocean", 0xFF7CC4FF, 0xF00A1634, 0xF7142B58, "ocean"),
+			new Palette("Sakura", 0xFFFF9CCB, 0xF0281030, 0xF7472050, "sakura"),
+			new Palette("Frost", 0xFF8FD3FF, 0xF00B1A2C, 0xF7173250, "frost"),
 			new Palette("Plain", 0xFFB394FF, 0xF0161226, 0xF0251E40, null)};
 	static Palette style = STYLES[0];
 
