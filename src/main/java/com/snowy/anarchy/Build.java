@@ -219,7 +219,7 @@ final class Build {
 				if (slot >= 0 && Util.placeBlind(p, slot)) return;
 			}
 			if (!missing.isEmpty() && ++nagged % 60 == 1) {
-				String names = String.join(", ", missing.stream().limit(3).map(i -> i.getName().getString()).toList());
+				String names = String.join(", ", missing.stream().limit(3).map(i -> i.getDefaultInstance().getHoverName().getString()).toList());
 				mc.player.sendOverlayMessage(Component.literal("Auto Builder needs " + names + (missing.size() > 3 ? " and more" : "") + " in your hotbar"));
 			}
 		}
