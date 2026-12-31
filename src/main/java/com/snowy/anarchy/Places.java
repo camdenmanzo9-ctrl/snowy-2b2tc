@@ -207,7 +207,7 @@ final class Places {
 			String server = server();
 			long n = 1 + ALL.stream().filter(w -> w.kind.equals("base") && w.server.equals(server)).count();
 			add("Base " + n, "base", at[0], at[1], at[2]); // remembered, so the same base isn't reported twice
-			mc.gui.getChat().addMessage(Component.literal("Base found: " + near.size() + " storage blocks at " + at[0] + " " + at[2]));
+			mc.gui.getChat().addClientSystemMessage(Component.literal("Base found: " + near.size() + " storage blocks at " + at[0] + " " + at[2]));
 			mc.level.playLocalSound(mc.player.getX(), mc.player.getY(), mc.player.getZ(), SoundEvents.NOTE_BLOCK_CHIME.value(), SoundSource.PLAYERS, 1, 0.8f, false);
 		}
 

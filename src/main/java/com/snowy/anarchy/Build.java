@@ -154,7 +154,7 @@ final class Build {
 					for (int up = 0; up < n; up++) all.add(start.relative(facing, 1).above(up));
 				}
 			}
-			all.sort(Comparator.comparingInt(BlockPos::getY).thenComparingDouble(p -> p.distSqr(start)));
+			all.sort(Comparator.<BlockPos>comparingInt(BlockPos::getY).thenComparingDouble(p -> p.distSqr(start)));
 			return all;
 		}
 
