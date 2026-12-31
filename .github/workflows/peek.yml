@@ -10,7 +10,6 @@ jobs:
       - run: |
           U=$(curl -s https://piston-meta.mojang.com/mc/game/version_manifest_v2.json | jq -r '.versions[]|select(.id=="26.1.2").url')
           curl -s $(curl -s $U | jq -r .downloads.client.url) -o c.jar
-          unzip -p c.jar version.json
-          unzip -l c.jar | grep -i "slime" | awk '{print $4}'
-          echo "B64START"; unzip -p c.jar assets/minecraft/textures/block/slime_block.png | base64 -w0; echo; echo "B64END"
+          unzip -l c.jar | grep -E "ClientAsset|PlayerSkin|PlayerModelType|DefaultPlayerSkin" | awk '{print $4}'
+          for c in net.minecraft.world.entity.player.PlayerSkin net.minecraft.world.entity.player.PlayerModelType net.minecraft.core.ClientAsset 'net.minecraft.core.ClientAsset$Texture' 'net.minecraft.core.ClientAsset$ResourceTexture' 'net.minecraft.core.ClientAsset$DownloadedTexture' net.minecraft.client.resources.DefaultPlayerSkin net.minecraft.client.multiplayer.PlayerInfo net.minecraft.client.renderer.texture.TextureManager net.minecraft.client.renderer.texture.DynamicTexture; do echo "#### $c"; javap -p -cp c.jar "$c" | cut -c1-300; done
       - run: echo done
