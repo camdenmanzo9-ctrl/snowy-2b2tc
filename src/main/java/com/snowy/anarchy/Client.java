@@ -75,7 +75,7 @@ public final class Client implements ClientModInitializer {
 	static final List<Module> MODULES = List.of(
 			new Survival.AutoDisconnect(), new Survival.AutoRespawn(), new Survival.AutoTotem(), OFFHAND,
 			new Survival.NoFall(), new Survival.AutoEat(), new Survival.AutoGap(),
-			new Gear.AutoArmor(), new Gear.ChestSwap(), new Gear.AutoReplenish(), new Gear.AutoTool(),
+			new Gear.AutoArmor(), new Gear.ChestSwap(), new Gear.AutoReplenish(), new Gear.AutoTool(), new Build.AutoMiner(), new Build.AutoBuilder(),
 			new Gear.AutoMend(), new Gear.AutoExp(), new Gear.ExpThrower(),
 			new Traps.AntiAnvil(), new Traps.AntiBed(), new Combat.Surround(), new Traps.SelfTrap(), new Traps.SelfWeb(),
 			new Traps.SelfAnvil(), new Traps.HoleFiller(), new Traps.AutoTrap(), new Traps.AutoWeb(), new Traps.AutoAnvil(),

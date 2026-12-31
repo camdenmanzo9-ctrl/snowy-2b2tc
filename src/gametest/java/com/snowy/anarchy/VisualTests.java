@@ -194,6 +194,56 @@ final class VisualTests {
 			t.set("Smooth Camera", false);
 			t.result("Smooth camera off", mc -> !mc.options.smoothCamera);
 		});
+		part("Auto Miner", () -> {
+			t.cmd("execute at @s run setblock ~ ~1 ~1 stone", "execute at @s run setblock ~ ~ ~1 stone");
+			look(0, 20);
+			t.set("Auto Miner", true);
+			t.game.waitTicks(40);
+			t.result("Auto Miner mines what you look at", mc -> mc.level.getBlockState(mc.player.blockPosition().south().above()).isAir()
+					|| mc.level.getBlockState(mc.player.blockPosition().south()).isAir());
+			t.set("Auto Miner", false);
+			t.cmd("execute at @s run fill ~-1 ~ ~2 ~1 ~1 ~6 stone");
+			t.setting("Auto Miner", "Dig a tunnel", 1);
+			t.set("Auto Miner", true);
+			double z = t.game.computeOnClient(mc -> mc.player.getZ());
+			t.game.waitTicks(160);
+			t.result("Tunnel mode digs and walks forward", mc -> mc.player.getZ() > z + 1.5);
+			shot("miner_tunnel");
+			t.set("Auto Miner", false);
+			t.result("Auto Miner lets go of the keys when off", mc -> !mc.options.keyAttack.isDown() && !mc.options.keyUp.isDown());
+		});
+		part("Auto Builder", () -> {
+			t.cmd("give @s cobblestone 64");
+			look(0, 0);
+			int n = 0;
+			t.setting("Auto Builder", "Shape", 1);
+			t.set("Auto Builder", true);
+			n = 0;
+			while (n++ < 300 && t.game.computeOnClient(mc -> Client.MODULES.stream().filter(m -> m.name.equals("Auto Builder")).findFirst().orElseThrow().enabled())) {
+				t.game.waitTick();
+			}
+			t.result("Auto Builder builds a 3 by 3 wall", mc -> {
+				int count = 0;
+				for (int a = -1; a <= 1; a++) for (int up = 0; up < 3; up++) {
+					if (mc.level.getBlockState(mc.player.blockPosition().south(2).offset(a, up, 0)).is(net.minecraft.world.level.block.Blocks.COBBLESTONE)) count++;
+				}
+				return count == 9;
+			});
+			t.setting("Auto Builder", "Shape", 3);
+			t.set("Auto Builder", true);
+			n = 0;
+			while (n++ < 200 && t.game.computeOnClient(mc -> Client.MODULES.stream().filter(m -> m.name.equals("Auto Builder")).findFirst().orElseThrow().enabled())) {
+				t.game.waitTick();
+			}
+			t.result("Auto Builder builds a pillar", mc -> {
+				for (int up = 0; up < 3; up++) {
+					if (!mc.level.getBlockState(mc.player.blockPosition().south().above(up)).is(net.minecraft.world.level.block.Blocks.COBBLESTONE)) return false;
+				}
+				return true;
+			});
+			t.game.runOnClient(mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_BACK));
+			shot("builder_wall");
+		});
 		part("Themes", () -> {
 			t.game.setScreen(ClickGui::new);
 			t.game.waitTicks(20);
