@@ -320,11 +320,11 @@ final class Helpers {
 	}
 
 	static final class Reach extends Module {
-		final Setting hits = slider("Hit distance", 4, 3, 4, 0.1);
+		final Setting hits = slider("Hit distance", 5, 3, 6, 0.1);
 		final Setting blocks = slider("Block distance", 5.5, 4.5, 5.5, 0.1);
 
 		Reach() {
-			super("Reach", Category.PLAYER, "Hit and build from 1 block further. Strong anti-cheats throw those hits out.");
+			super("Reach", Category.PLAYER, "Hit from up to 6 blocks and build from further away. Strong anti-cheats throw those hits out.");
 		}
 	}
 

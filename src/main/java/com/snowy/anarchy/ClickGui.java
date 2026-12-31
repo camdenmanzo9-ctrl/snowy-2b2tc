@@ -25,6 +25,7 @@ import net.minecraft.network.chat.Component;
 public final class ClickGui extends Screen {
 	private enum Tab {
 		ALL("All"), ACTIVE("Active"), COMBAT("Combat", Module.Category.COMBAT), PLAYER("Player", Module.Category.PLAYER),
+		BUILD("Build", Module.Category.BUILD),
 		RENDER("Render", Module.Category.RENDER), VISUALS("Visuals", Module.Category.VISUALS), HUD("HUD", Module.Category.HUD);
 
 		final String title;
@@ -50,12 +51,23 @@ public final class ClickGui extends Screen {
 		}
 	}
 
-	/** One thing in the grid: a card holding a module, waypoint or profile, or a category heading. */
+	/** One thing in the grid: a card holding a module or schematic, a heading, or a note. */
 	private record Slot(Object what, int x, int y, int w, int h) {
 		boolean heading() {
-			return what instanceof String;
+			return what instanceof Heading;
 		}
 	}
+
+	/** A title over a group of cards, with a count on the right. */
+	private record Heading(String title, String count, boolean lit) { }
+
+	/** A card with only words on it. */
+	private record Note(String text) { }
+
+	/** The tabs, in groups with a small label over each. */
+	private static final Tab[][] GROUPS = {{Tab.ALL, Tab.ACTIVE}, {Tab.COMBAT, Tab.PLAYER, Tab.BUILD, Tab.RENDER}, {Tab.VISUALS, Tab.HUD}};
+	private static final String[] GROUP_NAMES = {"BROWSE", "MODULES", "LOOK"};
+	private static final int LABEL = 12;
 
 	static final int MAX_W = 580, MAX_H = 320, SIDE = 124, HEAD = 32, FOOT = 21, PAD = 10;
 	static final int CARD_H = 39, GAP = 6, NARROWEST_CARD = 132, DRAWER = 158, HEADING = 19, TAB = 23;
@@ -85,6 +97,7 @@ public final class ClickGui extends Screen {
 	private double opened, page, panel;
 	private boolean closing;
 	private int contentHeight;
+	private List<Schematic> schematics = List.of();
 
 	public ClickGui() {
 		super(Component.literal("Snowy 2b2t"));
@@ -97,7 +110,10 @@ public final class ClickGui extends Screen {
 		box.setValue(search);
 		box.setResponder(this::find);
 		addWidget(box);
-		if (!opened()) Client.CUSTOM_SKIN.rescan();
+		if (!opened()) {
+			Client.CUSTOM_SKIN.rescan();
+			schematics = Schematic.all();
+		}
 		setFocused(box);
 	}
 
@@ -124,7 +140,20 @@ public final class ClickGui extends Screen {
 
 	/** How far apart the tabs are. They squeeze together a little on small screens. */
 	private int tabStep() {
-		return Math.min(TAB, (h() - HEAD - FOOT - PAD - 6) / Tab.values().length);
+		return Math.min(TAB, (h() - HEAD - FOOT - PAD - 6 - GROUPS.length * LABEL) / Tab.values().length);
+	}
+
+	/** Where a tab's button starts. */
+	private int tabY(Tab t) {
+		int row = top() + HEAD + PAD - 4;
+		for (Tab[] group : GROUPS) {
+			row += LABEL;
+			for (Tab in : group) {
+				if (in == t) return row;
+				row += tabStep();
+			}
+		}
+		return row;
 	}
 
 	private int gridX() {
@@ -181,16 +210,30 @@ public final class ClickGui extends Screen {
 			for (Module.Category c : Module.Category.values()) {
 				List<Module> in = SORTED.stream().filter(m -> m.category == c).toList();
 				if (in.isEmpty()) continue;
-				slots.add(new Slot(Tab.titleOf(c), 0, y, gridWidth(), HEADING));
-				y += HEADING;
-				y = cards(slots, in, y, columns, cw) + 8;
+				slots.add(new Slot(count(Tab.titleOf(c), in), 0, y, gridWidth(), HEADING));
+				y = cards(slots, in, y + HEADING, columns, cw) + 8;
 			}
 			y -= 8;
+		} else if (tab == Tab.BUILD && search.isEmpty()) {
+			List<Module> tools = list();
+			slots.add(new Slot(count("Tools", tools), 0, y, gridWidth(), HEADING));
+			y = cards(slots, tools, y + HEADING, columns, cw) + 8;
+			long building = schematics.stream().filter(Client.AUTO_BUILDER::building).count();
+			slots.add(new Slot(new Heading("Schematics", building > 0 ? "building" : String.valueOf(schematics.size()), building > 0), 0, y, gridWidth(), HEADING));
+			y += HEADING;
+			List<Object> files = new ArrayList<>(schematics);
+			if (files.isEmpty()) files.add(new Note("Put .litematic, .schem or .nbt files in config/snowy2b2t/schematics, then open this menu again."));
+			y = cards(slots, files, y, columns, cw);
 		} else {
 			y = cards(slots, list(), y, columns, cw);
 		}
 		contentHeight = Math.max(0, y);
 		return slots;
+	}
+
+	private static Heading count(String title, List<Module> in) {
+		long on = in.stream().filter(Module::enabled).count();
+		return new Heading(title, on + "/" + in.size(), on > 0);
 	}
 
 	private static int cards(List<Slot> slots, List<?> all, int y, int columns, int cw) {
@@ -248,6 +291,8 @@ public final class ClickGui extends Screen {
 		Look.glow(g, x, y, w(), h(), 13, 1.6);
 		Look.round(g, x, y, w(), h(), 13, Look.fade(Look.ICE, 0.9));
 		Look.sky(g, x + 1.5, y + 1.5, w() - 3, h() - 3);
+		twinkle(g);
+		drift(g);
 		shootingStars(g);
 		header(g, mx, my);
 		tabs(g, mx, my);
@@ -256,6 +301,31 @@ public final class ClickGui extends Screen {
 		drawer(g, mx, my);
 		g.pose().popMatrix();
 		Look.alpha = 1;
+	}
+
+	/** Stars that slowly brighten and fade. */
+	private void twinkle(GuiGraphicsExtractor g) {
+		if (Look.style.sky() == null) return;
+		double t = System.currentTimeMillis() / 1000.0;
+		java.util.Random r = new java.util.Random(77);
+		for (int i = 0; i < 30; i++) {
+			double x = left() + 6 + r.nextDouble() * (w() - 12), y = top() + 6 + r.nextDouble() * h() * 0.45;
+			double phase = r.nextDouble() * 6.28, speed = 0.8 + r.nextDouble() * 1.8, size = 1 + r.nextDouble() * 1.1;
+			double a = Math.pow(0.5 + 0.5 * Math.sin(t * speed + phase), 3);
+			Look.round(g, x - size * 1.5, y - size * 1.5, size * 4, size * 4, size * 2, Look.fade(Look.ICE, 0.18 * a));
+			Look.round(g, x, y, size, size, size / 2, Look.fade(0xFFFFFFFF, 0.25 + 0.75 * a));
+		}
+	}
+
+	/** A soft band of cloud moving slowly across the sky, joined end to end. */
+	private void drift(GuiGraphicsExtractor g) {
+		if (Look.style.sky() == null) return;
+		double wide = w() - 3, tall = wide * Look.DRIFT_H / Look.DRIFT_W, x = left() + 1.5, y = top() + h() * 0.42;
+		double off = (System.currentTimeMillis() / 1000.0 * 6) % wide;
+		g.enableScissor(left() + 2, top() + 2, left() + w() - 2, top() + h() - 14);
+		Look.drift(g, x - off, y, wide, tall);
+		Look.drift(g, x - off + wide, y, wide, tall);
+		g.disableScissor();
 	}
 
 	/** Every few seconds a star streaks across the top of the sky. */
@@ -293,34 +363,38 @@ public final class ClickGui extends Screen {
 		Look.text(g, Look.CLOSE, x + w() - 23, y + 13, over ? Look.WHITE : Look.DIM, Look.Type.ICONS);
 	}
 
-	/** Glass buttons down the left: icon, a thin line, the name and an arrow. */
+	/** Glass buttons down the left in three groups: icon, a thin line, the name and an arrow. */
 	private void tabs(GuiGraphicsExtractor g, int mx, int my) {
-		int bx = left() + 10, bw = SIDE - 18, bh = tabStep() - 4, row = top() + HEAD + PAD;
+		int bx = left() + 10, bw = SIDE - 18, bh = tabStep() - 4;
 		boolean searching = !search.isEmpty();
-		for (Tab t : Tab.values()) {
-			boolean on = t == tab && !searching;
-			double lit = ease(t, on), hover = ease("tab" + t, in(mx, my, bx, row, bw, bh));
-			Look.glow(g, bx, row, bw, bh, 7, lit);
-			Look.glass(g, bx, row, bw, bh, 7, Look.fade(Look.ICE, 0.3 + 0.6 * Math.max(lit, hover * 0.6)),
-					Look.mix(Look.GLASS, Look.GLASS_LIT, Math.max(lit, hover * 0.5)));
-			Look.text(g, t.icon(), bx + 6, row + bh / 2 - 6, Look.mix(Look.DIM, Look.ICE, Math.max(lit, hover)), Look.Type.ICONS);
-			Look.rect(g, bx + 21, row + 4, 0.6, bh - 8, Look.fade(Look.ICE, 0.5));
-			Look.text(g, t.title, bx + 27, row + bh / 2 - 4, Look.mix(Look.TEXT, Look.WHITE, lit), on ? Look.Type.BOLD : Look.Type.TEXT);
-			Look.text(g, Look.NEXT, bx + bw - 13 + (int) Math.round(hover * 1.5), row + bh / 2 - 6, Look.mix(Look.FAINT, Look.ICE, Math.max(lit, hover)), Look.Type.ICONS);
-			row += tabStep();
+		for (int gi = 0; gi < GROUPS.length; gi++) {
+			Look.text(g, GROUP_NAMES[gi], bx + 2, tabY(GROUPS[gi][0]) - 10, Look.FAINT, Look.Type.TEXT);
+			for (Tab t : GROUPS[gi]) {
+				int row = tabY(t);
+				boolean on = t == tab && !searching;
+				double lit = ease(t, on), hover = ease("tab" + t, in(mx, my, bx, row, bw, bh));
+				Look.glow(g, bx, row, bw, bh, 7, lit);
+				Look.glass(g, bx, row, bw, bh, 7, Look.fade(Look.ICE, 0.3 + 0.6 * Math.max(lit, hover * 0.6)),
+						Look.mix(Look.GLASS, Look.GLASS_LIT, Math.max(lit, hover * 0.5)));
+				Look.text(g, t.icon(), bx + 6, row + bh / 2 - 6, Look.mix(Look.DIM, Look.ICE, Math.max(lit, hover)), Look.Type.ICONS);
+				Look.rect(g, bx + 21, row + 4, 0.6, bh - 8, Look.fade(Look.ICE, 0.5));
+				Look.text(g, t.title, bx + 27, row + bh / 2 - 4, Look.mix(Look.TEXT, Look.WHITE, lit), on ? Look.Type.BOLD : Look.Type.TEXT);
+				Look.text(g, Look.NEXT, bx + bw - 13 + (int) Math.round(hover * 1.5), row + bh / 2 - 6,
+						Look.mix(Look.FAINT, Look.ICE, Math.max(lit, hover)), Look.Type.ICONS);
+			}
 		}
 	}
 
 	private static String name(Object o) {
-		return ((Module) o).name;
+		return o instanceof Module m ? m.name : o instanceof Schematic s ? s.name : "";
 	}
 
 	private static boolean on(Object o) {
-		return ((Module) o).enabled();
+		return o instanceof Module m ? m.enabled() : o instanceof Schematic s && Client.AUTO_BUILDER.building(s);
 	}
 
 	private static String about(Object o) {
-		return ((Module) o).description;
+		return o instanceof Module m ? m.description : o instanceof Schematic s ? s.about() + ". Builds in front of you." : ((Note) o).text();
 	}
 
 	private void grid(GuiGraphicsExtractor g, List<Slot> slots, int mx, int my) {
@@ -338,7 +412,8 @@ public final class ClickGui extends Screen {
 			// Cards come in one after another from the top.
 			double in = Math.max(0, Math.min(1, page * 1.7 - Math.max(0, s.y() - shown) / 900.0));
 			Look.alpha = opened * in;
-			if (s.heading()) heading(g, (String) s.what(), sx, sy, s.w());
+			if (s.heading()) heading(g, (Heading) s.what(), sx, sy, s.w());
+			else if (s.what() instanceof Note n) note(g, n, sx, sy, s.w(), s.h());
 			else card(g, s, sx, sy, inside && in(mx, my, sx, sy, s.w(), s.h()), mx, my);
 			Look.alpha = opened;
 		}
@@ -349,18 +424,18 @@ public final class ClickGui extends Screen {
 		}
 	}
 
-	private static void heading(GuiGraphicsExtractor g, String title, int x, int y, int w) {
-		int on = 0, all = 0;
-		for (Module m : Client.MODULES) {
-			if (!Tab.titleOf(m.category).equals(title)) continue;
-			all++;
-			if (m.enabled()) on++;
-		}
-		Look.text(g, title.toUpperCase(java.util.Locale.ROOT), x + 1, y + 6, Look.TEXT, Look.Type.BOLD);
-		String count = on + "/" + all;
-		int from = x + 6 + Look.width(title.toUpperCase(java.util.Locale.ROOT), Look.Type.BOLD);
-		Look.rect(g, from, y + 10, w - 10 - Look.width(count, Look.Type.TEXT) - (from - x), 0.6, Look.fade(Look.ICE, 0.35));
-		Look.right(g, count, x + w - 1, y + 6, on > 0 ? Look.ICE : Look.FAINT, Look.Type.TEXT);
+	private static void heading(GuiGraphicsExtractor g, Heading h, int x, int y, int w) {
+		String title = h.title().toUpperCase(java.util.Locale.ROOT);
+		Look.text(g, title, x + 1, y + 6, Look.TEXT, Look.Type.BOLD);
+		int from = x + 6 + Look.width(title, Look.Type.BOLD);
+		Look.rect(g, from, y + 10, w - 10 - Look.width(h.count(), Look.Type.TEXT) - (from - x), 0.6, Look.fade(Look.ICE, 0.35));
+		Look.right(g, h.count(), x + w - 1, y + 6, h.lit() ? Look.ICE : Look.FAINT, Look.Type.TEXT);
+	}
+
+	private static void note(GuiGraphicsExtractor g, Note n, int x, int y, int w, int h) {
+		Look.glass(g, x, y, w, h, 8, Look.fade(Look.ICE, 0.22), Look.GLASS);
+		List<String> lines = Look.wrap(n.text(), w - 20);
+		for (int i = 0; i < Math.min(3, lines.size()); i++) Look.text(g, lines.get(i), x + 10, y + 7 + i * 9, Look.DIM, Look.Type.TEXT);
 	}
 
 	private void card(GuiGraphicsExtractor g, Slot s, int x, int y, boolean over, int mx, int my) {
@@ -550,7 +625,7 @@ public final class ClickGui extends Screen {
 		if (picked != null && mx >= drawerX() && my >= y + HEAD && my < y + h() - FOOT) return drawerClick(mx, my);
 		int row = top() + HEAD + PAD;
 		for (Tab t : Tab.values()) {
-			if (!in(mx, my, x + 10, row + t.ordinal() * tabStep(), SIDE - 18, tabStep() - 4)) continue;
+			if (!in(mx, my, x + 10, tabY(t), SIDE - 18, tabStep() - 4)) continue;
 			if (t != tab || !search.isEmpty()) page = 0;
 			tab = t;
 			box.setValue("");
@@ -561,9 +636,9 @@ public final class ClickGui extends Screen {
 		if (in(mx, my, gridX() - 3, gridTop(), gridWidth() + 7, gridHeight())) {
 			for (Slot s : layout()) {
 				int sy = gridTop() + s.y() - (int) Math.round(shown), sx = gridX() + s.x();
-				if (s.heading() || !in(mx, my, sx, sy, s.w(), s.h())) continue;
+				if (s.heading() || s.what() instanceof Note || !in(mx, my, sx, sy, s.w(), s.h())) continue;
 				if (e.button() == 0 && in(mx, my, switchX(s) - 5, sy, Look.SWITCH_W + 10, s.h())) flip(s.what());
-				else show((Module) s.what());
+				else show(s.what() instanceof Module m ? m : Client.AUTO_BUILDER);
 				return true;
 			}
 			return true;
@@ -596,8 +671,11 @@ public final class ClickGui extends Screen {
 	}
 
 	private static void flip(Object o) {
-		Module m = (Module) o;
-		m.setEnabled(!m.enabled());
+		if (o instanceof Module m) m.setEnabled(!m.enabled());
+		if (o instanceof Schematic s) {
+			if (Client.AUTO_BUILDER.building(s)) Client.AUTO_BUILDER.setEnabled(false);
+			else Client.AUTO_BUILDER.build(s);
+		}
 	}
 
 	private void slide(double mx) {
@@ -678,7 +756,7 @@ public final class ClickGui extends Screen {
 		if (what.equals("theme")) return new double[] {left() + SIDE / 2.0, top() + h() - FOOT + 10};
 		if (what.startsWith("tab:")) {
 			for (Tab t : Tab.values()) {
-				if (t.title.equals(what.substring(4))) return new double[] {left() + 30, top() + HEAD + PAD + t.ordinal() * tabStep() + (tabStep() - 4) / 2.0};
+				if (t.title.equals(what.substring(4))) return new double[] {left() + 30, tabY(t) + (tabStep() - 4) / 2.0};
 			}
 		}
 		if (what.startsWith("setting:")) {
@@ -688,7 +766,7 @@ public final class ClickGui extends Screen {
 			}
 		}
 		for (Slot s : layout()) {
-			if (s.heading() || !name(s.what()).equals(what)) continue;
+			if (s.heading() || s.what() instanceof Note || !name(s.what()).equals(what)) continue;
 			double sy = gridTop() + s.y() - shown;
 			return onSwitch ? new double[] {switchX(s) + Look.SWITCH_W / 2, sy + s.h() / 2.0}
 					: new double[] {gridX() + s.x() + 30, sy + s.h() / 2.0};
