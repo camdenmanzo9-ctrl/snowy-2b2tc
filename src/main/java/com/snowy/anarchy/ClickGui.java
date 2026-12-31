@@ -1,5 +1,6 @@
 package com.snowy.anarchy;
 
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -19,18 +20,23 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
 /**
- * One window: tabs on the left, the list in the middle, details on the right.
- * Left click turns something on or off, right click only shows its details. Typing searches,
- * or names a new waypoint or profile in those tabs.
+ * The menu: tabs down the left, a grid of cards in the middle, and a panel that slides in from the
+ * right holding one card's settings. The switch on a card turns it on and off, and clicking the
+ * rest of the card opens its settings. Typing searches, or names a new waypoint or profile in
+ * those two tabs.
  */
 public final class ClickGui extends Screen {
 	private enum Tab {
-		ACTIVE("Active", null), COMBAT("Combat", Module.Category.COMBAT), PLAYER("Player", Module.Category.PLAYER),
+		ALL("All"), ACTIVE("Active"), COMBAT("Combat", Module.Category.COMBAT), PLAYER("Player", Module.Category.PLAYER),
 		RENDER("Render", Module.Category.RENDER), VISUALS("Visuals", Module.Category.VISUALS), HUD("HUD", Module.Category.HUD),
-		WAYPOINTS("Waypoints", null), PROFILES("Profiles", null);
+		WAYPOINTS("Waypoints"), PROFILES("Profiles");
 
 		final String title;
 		final Module.Category category;
+
+		Tab(String title) {
+			this(title, null);
+		}
 
 		Tab(String title, Module.Category category) {
 			this.title = title;
@@ -38,23 +44,41 @@ public final class ClickGui extends Screen {
 		}
 
 		String icon() {
-			return category != null ? Look.icon(category) : this == ACTIVE ? Look.BOLT : this == WAYPOINTS ? Look.PIN : Look.STACK;
+			if (category != null) return Look.icon(category);
+			return switch (this) {
+				case ALL -> Look.GRID;
+				case ACTIVE -> Look.BOLT;
+				case WAYPOINTS -> Look.PIN;
+				default -> Look.STACK;
+			};
 		}
 
 		/** These two hold things you name yourself, so typing there makes a new one. */
 		boolean naming() {
 			return this == WAYPOINTS || this == PROFILES;
 		}
+
+		static String titleOf(Module.Category c) {
+			for (Tab t : values()) if (t.category == c) return t.title;
+			return c.name();
+		}
 	}
 
-	static final int W = 440, H = 244, LIST_X = 94, LIST_W = 196, LIST_TOP = 38, ROW = 20, COL = 99, SET = 138, TAB_TOP = 38, TAB = 22;
-	private static final int PANE_W = SET - 24;
+	/** One thing in the grid: a card holding a module, waypoint or profile, or a category heading. */
+	private record Slot(Object what, int x, int y, int w, int h) {
+		boolean heading() {
+			return what instanceof String;
+		}
+	}
+
+	static final int MAX_W = 580, MAX_H = 320, SIDE = 124, HEAD = 32, FOOT = 21, PAD = 10;
+	static final int CARD_H = 34, GAP = 6, NARROWEST_CARD = 132, DRAWER = 158, HEADING = 19, TAB = 23;
+	private static final int PANE = DRAWER - 26;
+
 	private static final List<Module> SORTED = Client.MODULES.stream().sorted(Comparator.comparing(m -> m.name)).toList();
 	private static final Pattern WITH_SPOT = Pattern.compile("(.+?)\\s+(-?\\d{1,8})\\s+(-?\\d{1,8})");
 
-	private static Tab tab = Tab.COMBAT;
-	/** A Module, a Waypoint, a Profile, or null. */
-	private static Object selected = SORTED.stream().filter(m -> m.category == tab.category).findFirst().orElseThrow();
+	private static Tab tab = Tab.ALL;
 
 	/** The game only sends typed letters to a real text box, so this one sits behind the search bar. */
 	private EditBox box;
@@ -62,23 +86,22 @@ public final class ClickGui extends Screen {
 	private boolean skipLetter;
 	private final Map<Object, Double> slides = new HashMap<>();
 	private String search = "";
-	private double scroll, shown;
-	/** The same for the settings side, when there are more than fit. */
-	private double setScroll, setShown;
+	/** What the settings panel is showing: a Module, Waypoint or Profile, or null when it's closed. */
+	private Object picked;
+	private double scroll, shown, setScroll, setShown;
 	private Setting sliding;
 	/** Which of a color's two bars is being dragged. */
 	private boolean shadeBar;
-	/** The Module or Profile that gets the next key you press. */
-	private Object binding;
+	/** True while waiting for the key to give whatever the panel is showing. */
+	private boolean binding;
 	/** What Delete was clicked on once. The second click really deletes it. */
 	private Object sure;
 	private long last = System.nanoTime();
 	private double step;
-	/** Animation progress from 0 to 1: the window, the list and the details side. */
-	private double open, page, panel;
+	/** Animation progress from 0 to 1: the window, the cards coming in, and the settings panel. */
+	private double opened, page, panel;
 	private boolean closing;
-	/** Where the line under the tab is right now. */
-	private double tabAt = tab.ordinal();
+	private int contentHeight;
 
 	public ClickGui() {
 		super(Component.literal("Snowy 2b2t"));
@@ -86,46 +109,108 @@ public final class ClickGui extends Screen {
 
 	@Override
 	protected void init() {
-		box = new EditBox(font, left() + LIST_X + 20, top() + 14, LIST_W - 24, 10, Component.literal("Search"));
+		box = new EditBox(font, left() + SIDE + PAD + 20, top() + 11, searchWidth() - 26, 10, Component.literal("Search"));
 		box.setMaxLength(32);
 		box.setValue(search);
 		box.setResponder(this::find);
 		addWidget(box);
 		setFocused(box);
-		if (!(selected instanceof Module) && !list().contains(selected)) selected = null; // another server, or deleted
+		if (picked != null && !(picked instanceof Module) && !list().contains(picked)) picked = null; // another server, or deleted
+	}
+
+	private int w() {
+		return Math.min(MAX_W, width - 20);
+	}
+
+	private int h() {
+		return Math.min(MAX_H, height - 20);
 	}
 
 	private int left() {
-		return (width - W) / 2;
+		return (width - w()) / 2;
 	}
 
 	private int top() {
-		return (height - H) / 2;
+		return (height - h()) / 2;
+	}
+
+	private int gridX() {
+		return left() + SIDE + PAD;
+	}
+
+	private int gridTop() {
+		return top() + HEAD + PAD;
+	}
+
+	private int gridWidth() {
+		return w() - SIDE - PAD * 2;
+	}
+
+	private int gridHeight() {
+		return h() - HEAD - FOOT - PAD;
+	}
+
+	private int searchWidth() {
+		return w() - SIDE - PAD * 2 - 24;
+	}
+
+	private int drawerX() {
+		return left() + w() - DRAWER;
 	}
 
 	private int paneX() {
-		return left() + W - SET + 12;
+		return drawerX() + 13;
+	}
+
+	private int columns() {
+		return Math.max(1, (gridWidth() + GAP) / (NARROWEST_CARD + GAP));
+	}
+
+	private int cardWidth() {
+		int columns = columns();
+		return (gridWidth() - GAP * (columns - 1)) / columns;
 	}
 
 	private List<?> list() {
 		if (tab == Tab.WAYPOINTS) return Places.list();
 		if (tab == Tab.PROFILES) return Profile.ALL;
 		String find = search.toLowerCase();
-		if (!find.isEmpty()) return SORTED.stream().filter(m -> m.name.toLowerCase().contains(find)).toList();
+		if (!find.isEmpty()) {
+			return SORTED.stream().filter(m -> m.name.toLowerCase().contains(find) || m.description.toLowerCase().contains(find)).toList();
+		}
+		if (tab == Tab.ALL) return SORTED;
 		return SORTED.stream().filter(m -> tab == Tab.ACTIVE ? m.enabled() : m.category == tab.category).toList();
 	}
 
-	private int columns() {
-		return tab.naming() ? 1 : 2;
+	/** Where every card and heading sits, measured from the top of the grid before scrolling. */
+	private List<Slot> layout() {
+		List<Slot> slots = new ArrayList<>();
+		int columns = columns(), cw = cardWidth(), y = 0;
+		if (tab == Tab.ALL && search.isEmpty()) {
+			for (Module.Category c : Module.Category.values()) {
+				List<Module> in = SORTED.stream().filter(m -> m.category == c).toList();
+				if (in.isEmpty()) continue;
+				slots.add(new Slot(Tab.titleOf(c), 0, y, gridWidth(), HEADING));
+				y += HEADING;
+				y = cards(slots, in, y, columns, cw) + 8;
+			}
+			y -= 8;
+		} else {
+			y = cards(slots, list(), y, columns, cw);
+		}
+		contentHeight = Math.max(0, y);
+		return slots;
 	}
 
-	private int listHeight() {
-		return H - LIST_TOP - 6;
+	private static int cards(List<Slot> slots, List<?> all, int y, int columns, int cw) {
+		for (int i = 0; i < all.size(); i++) {
+			slots.add(new Slot(all.get(i), i % columns * (cw + GAP), y + i / columns * (CARD_H + GAP), cw, CARD_H));
+		}
+		return all.isEmpty() ? y : y + ((all.size() + columns - 1) / columns) * (CARD_H + GAP) - GAP;
 	}
 
 	private double maxScroll() {
-		int rows = (list().size() + columns() - 1) / columns();
-		return Math.max(0, rows * ROW - listHeight());
+		return Math.max(0, contentHeight - gridHeight());
 	}
 
 	/** Moves smoothly between off (0) and on (1). */
@@ -140,7 +225,7 @@ public final class ClickGui extends Screen {
 		return now;
 	}
 
-	private static boolean in(double mx, double my, int x, int y, int w, int h) {
+	private static boolean in(double mx, double my, double x, double y, double w, double h) {
 		return mx >= x && mx < x + w && my >= y && my < y + h;
 	}
 
@@ -149,63 +234,93 @@ public final class ClickGui extends Screen {
 		super.extractRenderState(g, mx, my, delta);
 		long now = System.nanoTime();
 		double seconds = Math.min(0.1, (now - last) / 1e9);
+		last = now;
 		step = 1 - Math.exp(-seconds * 16);
-		open += ((closing ? 0 : 1) - open) * (1 - Math.exp(-seconds * (closing ? 26 : 16)));
+		opened += ((closing ? 0 : 1) - opened) * (1 - Math.exp(-seconds * (closing ? 26 : 15)));
 		page += (1 - page) * step;
-		panel += (1 - panel) * step;
-		if (closing && open < 0.05) {
+		panel += ((picked != null ? 1 : 0) - panel) * (1 - Math.exp(-seconds * 20));
+		if (closing && opened < 0.05) {
 			super.onClose();
 			return;
 		}
-		last = now;
+		List<Slot> slots = layout();
 		scroll = Math.max(0, Math.min(maxScroll(), scroll));
 		shown += (scroll - shown) * step;
 		setScroll = Math.max(0, Math.min(maxSetScroll(), setScroll));
 		setShown += (setScroll - setShown) * step;
 
 		int x = left(), y = top();
-		Look.alpha = open;
+		Look.alpha = opened;
 		g.pose().pushMatrix();
-		Look.fill(g, 0, 0, width, height, 0x66000000);
-		g.pose().translate(0, (float) ((1 - open) * 10));
-		Look.cut(g, x, y, W - SET, H, 12, 0, Look.PANEL);
-		Look.cut(g, x + W - SET, y, SET, H, 0, 12, Look.SIDE);
-		tabs(g, x, y, mx, my);
-		searchBar(g, x + LIST_X, y);
-		items(g, x + LIST_X, y, mx, my);
-		Look.alpha = open * panel;
-		g.pose().translate((float) ((1 - panel) * 8), 0);
-		details(g, paneX(), y, mx, my);
+		Look.fill(g, 0, 0, width, height, 0x80000000);
+		g.pose().translate(0, (float) ((1 - opened) * 12));
+		Look.glow(g, x, y, w(), h(), 13, 1.6);
+		Look.round(g, x, y, w(), h(), 13, Look.fade(Look.ICE, 0.9));
+		Look.sky(g, x + 1.5, y + 1.5, w() - 3, h() - 3);
+		shootingStars(g);
+		header(g, mx, my);
+		tabs(g, mx, my);
+		grid(g, slots, mx, my);
+		footer(g, mx, my);
+		drawer(g, mx, my);
 		g.pose().popMatrix();
 		Look.alpha = 1;
 	}
 
-	private void tabs(GuiGraphicsExtractor g, int x, int y, int mx, int my) {
-		Look.text(g, Look.SNOWFLAKE, x + 16, y + 15, Look.ICE, Look.Type.ICONS);
-		Look.text(g, "Snowy", x + 32, y + 13, Look.WHITE, Look.Type.TITLE);
-		boolean searching = !tab.naming() && !search.isEmpty();
-		int row = y + TAB_TOP;
-		tabAt += (tab.ordinal() - tabAt) * step;
-		double wide = follow("line", 18 + Look.width(tab.title, Look.Type.BOLD));
-		Look.rect(g, x + 14, row + tabAt * TAB + 16, wide, 1, Look.fade(Look.ICE, ease("line on", !searching)));
-		for (Tab t : Tab.values()) {
-			boolean on = t == tab && !searching;
-			double lit = ease(t, on), hover = ease("tab" + t, in(mx, my, x + 10, row, LIST_X - 18, TAB));
-			Look.text(g, t.icon(), x + 15, row + 5, Look.mix(Look.FAINT, Look.ICE, lit), Look.Type.ICONS);
-			Look.text(g, t.title, x + 32, row + 4, Look.mix(Look.DIM, Look.WHITE, Math.max(lit, hover * 0.7)), on ? Look.Type.BOLD : Look.Type.TEXT);
-			row += TAB;
+	/** Every few seconds a star streaks across the top of the sky. */
+	private void shootingStars(GuiGraphicsExtractor g) {
+		long time = System.currentTimeMillis();
+		long cycle = time / 4200;
+		double p = (time % 4200) / 1400.0;
+		if (p >= 1) return;
+		java.util.Random r = new java.util.Random(cycle * 7919);
+		double sx = left() + w() * (0.4 + 0.55 * r.nextDouble()), sy = top() + 8 + r.nextDouble() * h() * 0.25;
+		double run = 70 + r.nextDouble() * 50, hx = sx - run * p, hy = sy + run * 0.45 * p;
+		double fade = Math.sin(Math.PI * p);
+		g.enableScissor(left() + 3, top() + 3, left() + w() - 3, top() + h() - 3);
+		for (int i = 0; i < 14; i++) {
+			double back = i * 2.2;
+			Look.rect(g, hx + back, hy - back * 0.45, i == 0 ? 2 : 1.5, i == 0 ? 2 : 1, Look.fade(0xFFF2ECFF, fade * (1 - i / 14.0)));
 		}
+		g.disableScissor();
 	}
 
-	private void searchBar(GuiGraphicsExtractor g, int x, int y) {
-		String hint = tab == Tab.WAYPOINTS ? "Name it, Enter saves this spot" : tab == Tab.PROFILES ? "Name it, Enter saves what's on" : "Search";
-		Look.text(g, tab.naming() ? "+" : Look.SEARCH, x + 4, y + 15, tab.naming() ? Look.ICE : Look.FAINT, tab.naming() ? Look.Type.BOLD : Look.Type.ICONS);
-		Look.text(g, search.isEmpty() ? hint : search, x + 20, y + 14, search.isEmpty() ? Look.FAINT : Look.WHITE, Look.Type.TEXT);
+	private void header(GuiGraphicsExtractor g, int mx, int my) {
+		int x = left(), y = top();
+		Look.text(g, Look.SNOWFLAKE, x + 16, y + 13, Look.ICE, Look.Type.ICONS);
+		Look.text(g, "SNOWY", x + 33, y + 11, Look.WHITE, Look.Type.TITLE);
+		int sx = gridX(), sw = searchWidth();
+		boolean naming = tab.naming();
+		Look.glass(g, sx, y + 8, sw, 18, 9, Look.fade(Look.ICE, 0.45), Look.GLASS);
+		Look.text(g, naming ? "+" : Look.SEARCH, sx + 8, y + (naming ? 13 : 14), Look.ICE, naming ? Look.Type.BOLD : Look.Type.ICONS);
+		String hint = tab == Tab.WAYPOINTS ? "Name it, Enter saves this spot"
+				: tab == Tab.PROFILES ? "Name it, Enter saves what's on" : "Search features...";
+		String text = search.isEmpty() ? hint : search;
+		Look.text(g, Look.fit(text, Look.Type.TEXT, sw - 32), sx + 22, y + 13, search.isEmpty() ? Look.FAINT : Look.WHITE, Look.Type.TEXT);
 		if (System.currentTimeMillis() / 500 % 2 == 0) {
-			int end = x + (search.isEmpty() ? 18 : 21 + Look.width(search, Look.Type.TEXT));
-			Look.rect(g, end, y + 13, 1, 10, Look.ICE);
+			Look.rect(g, sx + 23 + (search.isEmpty() ? 0 : Look.width(search, Look.Type.TEXT)), y + 12, 1, 10, Look.ICE);
 		}
-		Look.rect(g, x + 4, y + 29, LIST_W - 4, 0.6, Look.LINE);
+		boolean over = in(mx, my, x + w() - 29, y + 8, 20, 18);
+		Look.glass(g, x + w() - 29, y + 8, 20, 18, 7, Look.fade(Look.ICE, over ? 0.9 : 0.45), Look.GLASS);
+		Look.text(g, Look.CLOSE, x + w() - 23, y + 13, over ? Look.WHITE : Look.DIM, Look.Type.ICONS);
+	}
+
+	/** Glass buttons down the left: icon, a thin line, the name and an arrow. */
+	private void tabs(GuiGraphicsExtractor g, int mx, int my) {
+		int bx = left() + 10, bw = SIDE - 18, bh = TAB - 4, row = top() + HEAD + PAD;
+		boolean searching = !tab.naming() && !search.isEmpty();
+		for (Tab t : Tab.values()) {
+			boolean on = t == tab && !searching;
+			double lit = ease(t, on), hover = ease("tab" + t, in(mx, my, bx, row, bw, bh));
+			Look.glow(g, bx, row, bw, bh, 7, lit);
+			Look.glass(g, bx, row, bw, bh, 7, Look.fade(Look.ICE, 0.3 + 0.6 * Math.max(lit, hover * 0.6)),
+					Look.mix(Look.GLASS, Look.GLASS_LIT, Math.max(lit, hover * 0.5)));
+			Look.text(g, t.icon(), bx + 6, row + 3, Look.mix(Look.DIM, Look.ICE, Math.max(lit, hover)), Look.Type.ICONS);
+			Look.rect(g, bx + 21, row + 4, 0.6, bh - 8, Look.fade(Look.ICE, 0.5));
+			Look.text(g, t.title, bx + 27, row + 5, Look.mix(Look.TEXT, Look.WHITE, lit), on ? Look.Type.BOLD : Look.Type.TEXT);
+			Look.text(g, Look.NEXT, bx + bw - 13 + (int) Math.round(hover * 1.5), row + 3, Look.mix(Look.FAINT, Look.ICE, Math.max(lit, hover)), Look.Type.ICONS);
+			row += TAB;
+		}
 	}
 
 	private static String name(Object o) {
@@ -216,70 +331,113 @@ public final class ClickGui extends Screen {
 		return o instanceof Module m ? m.enabled() : o instanceof Places.Waypoint w ? w.shown : ((Profile) o).active();
 	}
 
-	private static String note(Object o) {
-		if (o instanceof Places.Waypoint w) return w.distance() < 0 ? w.world : Places.far(w.distance());
-		return o instanceof Profile p ? p.on.size() + " on" : "";
+	private static String about(Object o) {
+		if (o instanceof Module m) return m.description;
+		if (o instanceof Places.Waypoint w) {
+			return w.world + " " + w.x + " " + w.y + " " + w.z + (w.distance() < 0 ? "" : ", " + Places.far(w.distance()) + " away");
+		}
+		Profile p = (Profile) o;
+		return p.on.size() + (p.on.size() == 1 ? " module" : " modules") + " saved. Click its switch to turn on just those.";
 	}
 
-	private void items(GuiGraphicsExtractor g, int x, int y, int mx, int my) {
-		List<?> list = list();
-		int from = y + LIST_TOP, to = from + listHeight(), columns = columns(), w = columns == 1 ? LIST_W : COL - 2;
-		if (list.isEmpty()) {
+	private void grid(GuiGraphicsExtractor g, List<Slot> slots, int mx, int my) {
+		int gx = gridX(), from = gridTop(), to = from + gridHeight();
+		if (slots.isEmpty()) {
 			String none = tab == Tab.WAYPOINTS ? "No waypoints here yet" : tab == Tab.PROFILES ? "No profiles yet"
-					: tab == Tab.ACTIVE && search.isEmpty() ? "Nothing is on" : "No modules found";
-			Look.text(g, none, x + 5, from + 5, Look.FAINT, Look.Type.TEXT);
+					: tab == Tab.ACTIVE && search.isEmpty() ? "Nothing is on" : "Nothing matches that";
+			Look.text(g, none, gx + 2, from + 4, Look.FAINT, Look.Type.TEXT);
+			return;
 		}
-		boolean inside = my >= from && my < to;
-		g.enableScissor(x - 2, from, x + LIST_W + 8, to);
-		for (int i = 0; i < list.size(); i++) {
-			Object o = list.get(i);
-			int cx = x + i % columns * COL, row = from + i / columns * ROW - (int) Math.round(shown);
-			if (row + ROW <= from || row >= to) continue;
-			double on = ease(o, on(o));
-			double picked = ease("pick" + System.identityHashCode(o), o == selected);
-			double hover = ease("row" + System.identityHashCode(o), inside && in(mx, my, cx, row, w, ROW));
-			// Rows come in one after another from the top.
-			double in = Math.max(0, Math.min(1, page * 1.6 - Math.max(0, i / columns - shown / ROW) * 0.05));
-			Look.alpha = open * in;
-			Look.cut(g, cx, row + 1, w, ROW - 2, 4, Look.fade(Look.mix(Look.HOVER, Look.RAISED, picked), Math.max(picked, hover)));
-			Look.pip(g, cx + 6, row + 6.5, on);
-			String note = note(o);
-			int color = Look.mix(Look.DIM, Look.WHITE, Math.max(on, hover * 0.6));
-			Look.Type type = on(o) ? Look.Type.BOLD : Look.Type.TEXT;
-			Look.text(g, Look.fit(name(o), type, w - 24 - Look.width(note, Look.Type.TEXT)), cx + 14, row + 5, color, type);
-			if (!note.isEmpty()) Look.right(g, note, cx + w - 6, row + 5, Look.FAINT, Look.Type.TEXT);
-			Look.alpha = open;
+		boolean inside = my >= from && my < to && mx < (picked != null ? drawerX() : left() + w());
+		g.enableScissor(gx - 3, from, gx + gridWidth() + 7, to);
+		for (Slot s : slots) {
+			int sy = from + s.y() - (int) Math.round(shown), sx = gx + s.x();
+			if (sy + s.h() <= from || sy >= to) continue;
+			// Cards come in one after another from the top.
+			double in = Math.max(0, Math.min(1, page * 1.7 - Math.max(0, s.y() - shown) / 900.0));
+			Look.alpha = opened * in;
+			if (s.heading()) heading(g, (String) s.what(), sx, sy, s.w());
+			else card(g, s, sx, sy, inside && in(mx, my, sx, sy, s.w(), s.h()), mx, my);
+			Look.alpha = opened;
 		}
 		g.disableScissor();
 		if (maxScroll() > 0) {
-			double all = maxScroll() + listHeight(), size = listHeight() * listHeight() / all;
-			Look.rect(g, x + LIST_W + 5, from + (listHeight() - size) * shown / maxScroll(), 1, size, Look.TRACK);
+			double room = gridHeight(), size = room * room / contentHeight;
+			Look.round(g, gx + gridWidth() + 4, from + (room - size) * shown / maxScroll(), 2, size, 1, Look.TRACK);
 		}
 	}
 
-	/** The words under the name on the right. */
-	private String about() {
-		if (selected instanceof Module m) return m.description;
-		if (selected instanceof Places.Waypoint w) {
-			return w.world + " " + w.x + " " + w.y + " " + w.z + (w.distance() < 0 ? "" : ", " + Places.far(w.distance()) + " away");
+	private static void heading(GuiGraphicsExtractor g, String title, int x, int y, int w) {
+		int on = 0, all = 0;
+		for (Module m : Client.MODULES) {
+			if (!Tab.titleOf(m.category).equals(title)) continue;
+			all++;
+			if (m.enabled()) on++;
 		}
-		if (selected instanceof Profile p) return p.on.size() + (p.on.size() == 1 ? " module" : " modules") + ". Click its name to turn on just those.";
-		if (tab == Tab.WAYPOINTS) return "Type a name and press Enter to save where you are. To save somewhere else, add X and Z, like: base 1200 -400";
-		if (tab == Tab.PROFILES) return "Type a name and press Enter to save which modules are on. Give each profile a key to switch fast.";
-		return "Click a module to turn it on. Right click shows its settings.";
+		Look.text(g, title.toUpperCase(java.util.Locale.ROOT), x + 1, y + 6, Look.TEXT, Look.Type.BOLD);
+		String count = on + "/" + all;
+		int from = x + 6 + Look.width(title.toUpperCase(java.util.Locale.ROOT), Look.Type.BOLD);
+		Look.rect(g, from, y + 10, w - 10 - Look.width(count, Look.Type.TEXT) - (from - x), 0.6, Look.fade(Look.ICE, 0.35));
+		Look.right(g, count, x + w - 1, y + 6, on > 0 ? Look.ICE : Look.FAINT, Look.Type.TEXT);
+	}
+
+	private void card(GuiGraphicsExtractor g, Slot s, int x, int y, boolean over, int mx, int my) {
+		Object o = s.what();
+		int w = s.w();
+		int id = System.identityHashCode(o);
+		boolean lit = on(o);
+		double onNow = ease(o, lit), hover = ease("card" + id, over), open = ease("open" + id, o == picked);
+		double lift = Math.max(hover * 0.7, open);
+		Look.glow(g, x, y, w, s.h(), 8, onNow * 0.6);
+		Look.glass(g, x, y, w, s.h(), 8, Look.fade(Look.ICE, 0.22 + 0.5 * Math.max(onNow, lift)), Look.mix(Look.GLASS, Look.GLASS_LIT, lift));
+		int text = w - 20 - (int) Look.SWITCH_W - 8;
+		Look.text(g, Look.fit(name(o), Look.Type.BOLD, text), x + 10, y + 6,
+				Look.mix(Look.DIM, Look.WHITE, Math.max(onNow, Math.max(hover, open) * 0.7)), Look.Type.BOLD);
+		List<String> lines = Look.wrap(about(o), text);
+		for (int i = 0; i < Math.min(2, lines.size()); i++) {
+			String line = i == 1 && lines.size() > 2 ? Look.fit(lines.get(1) + " " + lines.get(2), Look.Type.TEXT, text) : lines.get(i);
+			Look.text(g, line, x + 10, y + 17 + i * 9, Look.FAINT, Look.Type.TEXT);
+		}
+		boolean overSwitch = over && in(mx, my, switchX(s) - 5, y, Look.SWITCH_W + 10, s.h());
+		Look.toggle(g, switchX(s), y + (s.h() - Look.SWITCH_H) / 2, Math.max(onNow, overSwitch && !lit ? 0.14 : 0));
+	}
+
+	private double switchX(Slot s) {
+		return gridX() + s.x() + s.w() - 10 - Look.SWITCH_W;
+	}
+
+	private void footer(GuiGraphicsExtractor g, int mx, int my) {
+		int x = left(), y = top() + h() - FOOT;
+		Look.text(g, "Right Shift closes", x + 14, y + 6, Look.DIM, Look.Type.TEXT);
+		int on = 0;
+		for (Module m : Client.MODULES) if (m.enabled() && m.category != Module.Category.HUD) on++;
+		String count = on + " on";
+		Look.right(g, count, x + w() - 82, y + 7, on > 0 ? Look.ICE : Look.FAINT, Look.Type.TEXT);
+		boolean over = overAllOff(mx, my);
+		Look.glass(g, x + w() - 74, y + 3, 64, 15, 7.5, Look.fade(over ? Look.BAD : Look.ICE, over ? 0.9 : 0.4), Look.GLASS);
+		Look.text(g, Look.POWER, x + w() - 66, y + 6, over ? Look.BAD : Look.DIM, Look.Type.ICONS);
+		Look.text(g, "Turn all off", x + w() - 53, y + 6, over ? Look.WHITE : Look.DIM, Look.Type.TEXT);
+	}
+
+	private boolean overAllOff(double mx, double my) {
+		return in(mx, my, left() + w() - 74, top() + h() - FOOT + 3, 64, 15);
 	}
 
 	private List<Setting> settings() {
-		return selected instanceof Module m ? m.settings : List.of();
+		return picked instanceof Module m ? m.settings : List.of();
 	}
 
 	private boolean hasKey() {
-		return selected instanceof Module || selected instanceof Profile;
+		return picked instanceof Module || picked instanceof Profile;
 	}
 
 	private List<String> actions() {
-		if (selected instanceof Profile) return List.of("Save over it", "Delete");
-		return selected instanceof Places.Waypoint ? List.of("Delete") : List.of();
+		if (picked instanceof Profile) return List.of("Save over it", "Delete");
+		return picked instanceof Places.Waypoint ? List.of("Delete") : List.of();
+	}
+
+	private int settingsTop() {
+		return top() + HEAD + 30 + Look.wrap(picked == null ? "" : about(picked), PANE).size() * 9;
 	}
 
 	/** Where each setting starts, in order, with the key row last. */
@@ -293,80 +451,88 @@ public final class ClickGui extends Screen {
 		return settingY(settings().size()) + (hasKey() ? 24 : 0) + index * 22;
 	}
 
-	private int settingsTop() {
-		return top() + 32 + Look.wrap(about(), PANE_W).size() * 10 + 8;
-	}
-
 	private double maxSetScroll() {
+		if (picked == null) return 0;
 		int end = actionY(actions().size()) + (int) Math.round(setShown);
-		return Math.max(0, end - (top() + H - 8));
+		return Math.max(0, end - (top() + h() - FOOT - 8));
 	}
 
 	private static int rowHeight(Setting s) {
 		return s.isColor() ? 40 : s.isSwitch() || s.isChoice() ? 19 : 27;
 	}
 
-	private void details(GuiGraphicsExtractor g, int x, int y, int mx, int my) {
-		int w = PANE_W;
-		String title = selected != null ? name(selected) : tab.title;
-		Look.text(g, Look.fit(title, Look.Type.TITLE, w), x, y + 13, Look.WHITE, Look.Type.TITLE);
-		int line = y + 30;
-		for (String s : Look.wrap(about(), w)) {
-			Look.text(g, s, x, line, Look.DIM, Look.Type.TEXT);
-			line += 10;
+	/** The settings panel that slides over the right of the grid. */
+	private void drawer(GuiGraphicsExtractor g, int mx, int my) {
+		if (panel < 0.01 || picked == null) return;
+		int x = drawerX(), y = top() + HEAD, tall = h() - HEAD - FOOT, w = PANE, px = paneX();
+		g.nextStratum();
+		Look.alpha = opened * panel;
+		g.pose().pushMatrix();
+		g.pose().translate((float) ((1 - panel) * DRAWER), 0);
+		Look.glow(g, x, y, DRAWER - 8, tall, 10, 0.8);
+		Look.glass(g, x, y, DRAWER - 8, tall, 10, Look.fade(Look.ICE, 0.7), 0xF5130C2C);
+		boolean back = in(mx, my, x + 6, y + 6, 18, 16) && panel > 0.6;
+		Look.round(g, x + 6, y + 6, 18, 16, 6, Look.fade(Look.GLASS_LIT, ease("back", back)));
+		Look.text(g, Look.BACK, x + 11, y + 9, back ? Look.WHITE : Look.FAINT, Look.Type.ICONS);
+		Look.text(g, Look.fit(name(picked), Look.Type.TITLE, w - 26), x + 28, y + 8, Look.WHITE, Look.Type.TITLE);
+		int line = y + 24;
+		for (String s : Look.wrap(about(picked), w)) {
+			Look.text(g, s, px, line, Look.DIM, Look.Type.TEXT);
+			line += 9;
 		}
-		int from = settingsTop(), to = top() + H - 8;
+		int from = settingsTop(), to = top() + h() - FOOT - 8;
 		if (my < from || my >= to) my = -1000;
-		g.enableScissor(x - 4, from, x + w + 4, to);
+		g.enableScissor(px - 5, from, px + w + 6, to);
 		List<Setting> all = settings();
 		for (int i = 0; i < all.size(); i++) {
 			Setting s = all.get(i);
 			int row = settingY(i);
 			if (row + rowHeight(s) <= from || row >= to) continue;
-			Look.text(g, s.name, x, row + 4, Look.TEXT, Look.Type.TEXT);
+			Look.text(g, Look.fit(s.name, Look.Type.TEXT, w - 42), px, row + 4, Look.TEXT, Look.Type.TEXT);
 			if (s.isSwitch()) {
-				double on = ease(s, s.on());
-				Look.right(g, s.on() ? "On" : "Off", x + w - 9, row + 4, Look.mix(Look.FAINT, Look.WHITE, on), Look.Type.BOLD);
-				Look.pip(g, x + w - 5, row + 5.5, on);
+				Look.toggle(g, px + w - Look.SWITCH_W, row + 2, ease(s, s.on()));
 			} else if (s.isColor()) {
-				colorBars(g, s, x, row, w);
+				colorBars(g, s, px, row, w);
 			} else if (s.isChoice()) {
-				Look.right(g, s.text(), x + w, row + 4, in(mx, my, x, row, w, 19) ? Look.WHITE : Look.ICE, Look.Type.BOLD);
+				Look.right(g, s.text(), px + w, row + 4, in(mx, my, px, row, w, 19) ? Look.WHITE : Look.ICE, Look.Type.BOLD);
 			} else {
-				Look.right(g, s.text(), x + w, row + 4, Look.WHITE, Look.Type.BOLD);
+				Look.right(g, s.text(), px + w, row + 4, Look.WHITE, Look.Type.BOLD);
 				double part = follow(s, (s.get() - s.min) / (s.max - s.min));
-				Look.rect(g, x, row + 18, w, 1.3, Look.TRACK);
-				Look.rect(g, x, row + 18, 2 + (w - 5) * part, 1.3, Look.ICE);
+				Look.rect(g, px, row + 18, w, 1.3, Look.TRACK);
+				Look.rect(g, px, row + 18, 2 + (w - 5) * part, 1.3, Look.ICE);
 				g.nextStratum(); // the game may reorder pieces, so this keeps the handle on top
-				Look.slant(g, x + (w - 5) * part, row + 15.3, 3, 6.7, Look.WHITE);
+				Look.slant(g, px + (w - 5) * part, row + 15.3, 3, 6.7, Look.WHITE);
 			}
 		}
 		if (hasKey()) {
-			int row = settingY(all.size()), key = selected instanceof Module m ? m.key : ((Profile) selected).key;
-			boolean waiting = binding != null && binding == selected, over = in(mx, my, x, row, w, 19);
-			Look.text(g, "Key", x, row + 4, Look.TEXT, Look.Type.TEXT);
-			Look.right(g, waiting ? "Press a key" : keyName(key), x + w, row + 4, waiting || over ? Look.ICE : Look.WHITE, Look.Type.BOLD);
+			int row = settingY(all.size()), key = picked instanceof Module m ? m.key : ((Profile) picked).key;
+			boolean over = in(mx, my, px, row, w, 19);
+			Look.text(g, "Key", px, row + 4, Look.TEXT, Look.Type.TEXT);
+			Look.right(g, binding ? "Press a key" : keyName(key), px + w, row + 4, binding || over ? Look.ICE : Look.WHITE, Look.Type.BOLD);
 		}
 		List<String> actions = actions();
 		for (int i = 0; i < actions.size(); i++) {
 			String text = actions.get(i);
 			boolean delete = text.equals("Delete");
-			if (delete && sure == selected) text = "Click again to delete";
+			if (delete && sure == picked) text = "Click again to delete";
 			int row = actionY(i);
-			Look.cut(g, x, row, w, 18, 4, in(mx, my, x, row, w, 18) ? Look.TRACK : Look.RAISED);
-			Look.text(g, text, x + (w - Look.width(text, Look.Type.BOLD)) / 2, row + 5, delete ? Look.BAD : Look.WHITE, Look.Type.BOLD);
+			Look.glass(g, px, row, w, 18, 6, Look.fade(delete ? Look.BAD : Look.ICE, in(mx, my, px, row, w, 18) ? 0.9 : 0.4), Look.GLASS);
+			Look.text(g, Look.fit(text, Look.Type.BOLD, w - 8), px + (w - Look.width(text, Look.Type.BOLD)) / 2, row + 5,
+					delete ? Look.BAD : Look.WHITE, Look.Type.BOLD);
 		}
 		g.disableScissor();
 		if (maxSetScroll() > 0) {
 			double room = to - from, size = room * room / (room + maxSetScroll());
-			Look.rect(g, x + w + 6, from + (room - size) * setShown / maxSetScroll(), 1, size, Look.TRACK);
+			Look.round(g, px + w + 3, from + (room - size) * setShown / maxSetScroll(), 2, size, 1, Look.TRACK);
 		}
+		g.pose().popMatrix();
+		Look.alpha = opened;
 	}
 
 	/** One bar picks the color, the other goes from white through it to black. */
 	private static void colorBars(GuiGraphicsExtractor g, Setting s, int x, int row, int w) {
-		Look.cut(g, x + w - 18, row + 4, 18, 9, 3, Look.TRACK);
-		Look.cut(g, x + w - 17, row + 5, 16, 7, 2.5, s.rgb());
+		Look.round(g, x + w - 18, row + 4, 18, 9, 4.5, Look.TRACK);
+		Look.round(g, x + w - 17, row + 5, 16, 7, 3.5, s.rgb());
 		for (int i = 0; i < w; i += 2) {
 			double at = i / (w - 2.0);
 			Look.fill(g, x + i, row + 18, x + i + 2, row + 22, Setting.rgb(at, 0.5));
@@ -393,36 +559,54 @@ public final class ClickGui extends Screen {
 
 	private boolean click(MouseButtonEvent e) {
 		double mx = e.x(), my = e.y();
-		binding = null;
+		binding = false;
 		Object asked = sure;
 		sure = null;
 		int x = left(), y = top();
+		if (in(mx, my, x + w() - 29, y + 8, 20, 18)) {
+			onClose();
+			return true;
+		}
+		if (overAllOff(mx, my)) {
+			for (Module m : Client.MODULES) if (m.category != Module.Category.HUD) m.setEnabled(false);
+			Client.save();
+			return true;
+		}
+		if (picked != null && mx >= drawerX() && my >= y + HEAD && my < y + h() - FOOT) return drawerClick(mx, my);
+		int row = top() + HEAD + PAD;
 		for (Tab t : Tab.values()) {
-			if (!in(mx, my, x + 10, y + TAB_TOP + t.ordinal() * TAB, LIST_X - 18, TAB)) continue;
+			if (!in(mx, my, x + 10, row + t.ordinal() * TAB, SIDE - 18, TAB - 4)) continue;
 			if (t != tab || !search.isEmpty()) page = 0;
 			tab = t;
 			box.setValue("");
 			scroll = shown = 0;
-			List<?> list = list();
-			select(list.isEmpty() || t.naming() ? null : list.getFirst());
+			show(null);
 			return true;
 		}
-		int lx = x + LIST_X, from = y + LIST_TOP;
-		if (in(mx, my, lx, from, LIST_W, listHeight())) {
-			int row = (int) ((my - from + Math.round(shown)) / ROW), index = row * columns() + (columns() == 1 || mx < lx + COL ? 0 : 1);
-			List<?> list = list();
-			if (index < list.size()) {
-				select(list.get(index));
-				if (e.button() == 0) flip(selected);
+		if (in(mx, my, gridX() - 3, gridTop(), gridWidth() + 7, gridHeight())) {
+			for (Slot s : layout()) {
+				int sy = gridTop() + s.y() - (int) Math.round(shown), sx = gridX() + s.x();
+				if (s.heading() || !in(mx, my, sx, sy, s.w(), s.h())) continue;
+				if (e.button() == 0 && in(mx, my, switchX(s) - 5, sy, Look.SWITCH_W + 10, s.h())) flip(s.what());
+				else show(s.what());
+				return true;
 			}
 			return true;
 		}
-		int sx = paneX(), sw = PANE_W;
-		if (my < settingsTop() || my >= y + H - 8) return false;
+		return false;
+	}
+
+	private boolean drawerClick(double mx, double my) {
+		int px = paneX(), w = PANE;
+		if (in(mx, my, drawerX() + 6, top() + HEAD + 6, 18, 16)) {
+			show(null);
+			return true;
+		}
+		if (my < settingsTop() || my >= top() + h() - FOOT - 8) return true;
 		List<Setting> all = settings();
 		for (int i = 0; i < all.size(); i++) {
 			Setting s = all.get(i);
-			if (!in(mx, my, sx - 4, settingY(i), sw + 8, rowHeight(s))) continue;
+			if (!in(mx, my, px - 5, settingY(i), w + 10, rowHeight(s))) continue;
 			if (s.isSwitch() || s.isChoice()) {
 				s.next();
 			} else {
@@ -432,19 +616,19 @@ public final class ClickGui extends Screen {
 			}
 			return true;
 		}
-		if (hasKey() && in(mx, my, sx, settingY(all.size()), sw, 19)) {
-			binding = selected;
+		if (hasKey() && in(mx, my, px, settingY(all.size()), w, 19)) {
+			binding = true;
 			return true;
 		}
 		List<String> actions = actions();
 		for (int i = 0; i < actions.size(); i++) {
-			if (!in(mx, my, sx, actionY(i), sw, 18)) continue;
-			if (!actions.get(i).equals("Delete")) ((Profile) selected).copy();
-			else if (asked != selected) sure = selected;
+			if (!in(mx, my, px, actionY(i), w, 18)) continue;
+			if (!actions.get(i).equals("Delete")) ((Profile) picked).copy();
+			else if (sure != picked) sure = picked;
 			else delete();
 			return true;
 		}
-		return false;
+		return true;
 	}
 
 	private static void flip(Object o) {
@@ -457,9 +641,9 @@ public final class ClickGui extends Screen {
 	}
 
 	private void delete() {
-		if (selected instanceof Places.Waypoint w) Places.delete(w);
-		else Profile.ALL.remove(selected);
-		select(null);
+		if (picked instanceof Places.Waypoint w) Places.delete(w);
+		else Profile.ALL.remove(picked);
+		show(null);
 	}
 
 	/** Enter in the Waypoints or Profiles tab. */
@@ -467,18 +651,18 @@ public final class ClickGui extends Screen {
 		String name = search;
 		if (name.isEmpty()) return;
 		if (tab == Tab.PROFILES) {
-			select(Profile.save(name));
+			show(Profile.save(name));
 		} else {
 			Matcher m = WITH_SPOT.matcher(name);
 			var me = Module.mc.player.blockPosition();
-			select(m.matches() ? Places.add(m.group(1), "spot", Integer.parseInt(m.group(2)), me.getY(), Integer.parseInt(m.group(3)))
+			show(m.matches() ? Places.add(m.group(1), "spot", Integer.parseInt(m.group(2)), me.getY(), Integer.parseInt(m.group(3)))
 					: Places.add(name, "spot", me.getX(), me.getY(), me.getZ()));
 		}
 		box.setValue("");
 	}
 
 	private void slide(double mx) {
-		double part = (mx - paneX() - 2.5) / (PANE_W - 5);
+		double part = (mx - paneX() - 2.5) / (PANE - 5);
 		if (sliding.isColor()) {
 			sliding.setColor(shadeBar ? sliding.hue() : part, shadeBar ? part : sliding.shade());
 			return;
@@ -495,8 +679,8 @@ public final class ClickGui extends Screen {
 
 	@Override
 	public boolean mouseScrolled(double mx, double my, double sideways, double amount) {
-		if (mx >= left() + W - SET) setScroll = Math.max(0, Math.min(maxSetScroll(), setScroll - amount * ROW * 2));
-		else scroll = Math.max(0, Math.min(maxScroll(), scroll - amount * ROW * 2));
+		if (picked != null && mx >= drawerX()) setScroll = Math.max(0, Math.min(maxSetScroll(), setScroll - amount * 20));
+		else scroll = Math.max(0, Math.min(maxScroll(), scroll - amount * 26));
 		return true;
 	}
 
@@ -508,17 +692,21 @@ public final class ClickGui extends Screen {
 
 	@Override
 	public boolean keyPressed(KeyEvent e) {
-		if (binding != null) {
+		if (binding) {
 			int key = e.key() == GLFW.GLFW_KEY_ESCAPE || e.key() == GLFW.GLFW_KEY_DELETE ? -1 : e.key();
-			if (binding instanceof Module m) m.key = key;
-			else ((Profile) binding).key = key;
-			binding = null;
+			if (picked instanceof Module m) m.key = key;
+			else if (picked instanceof Profile p) p.key = key;
+			binding = false;
 			skipLetter = true;
 			return true;
 		}
 		skipLetter = false;
 		if (e.key() == GLFW.GLFW_KEY_RIGHT_SHIFT) {
 			onClose();
+			return true;
+		}
+		if (e.key() == GLFW.GLFW_KEY_ESCAPE && picked != null) {
+			show(null);
 			return true;
 		}
 		if (tab.naming() && (e.key() == GLFW.GLFW_KEY_ENTER || e.key() == GLFW.GLFW_KEY_KP_ENTER)) {
@@ -530,21 +718,53 @@ public final class ClickGui extends Screen {
 
 	@Override
 	public boolean charTyped(CharacterEvent e) {
-		if (binding != null || skipLetter) return true;
+		if (binding || skipLetter) return true;
 		return super.charTyped(e);
 	}
 
-	private void select(Object o) {
-		if (o != selected) panel = setScroll = setShown = 0;
-		selected = o;
+	/** Opens the settings panel on something, or closes it with null. */
+	private void show(Object o) {
+		if (o != picked) setScroll = setShown = 0;
+		picked = o;
+		sure = null;
+		binding = false;
 	}
 
 	private void find(String what) {
 		search = what.strip();
 		if (tab.naming()) return;
 		scroll = shown = 0;
-		List<?> list = list();
-		if (!list.isEmpty() && !list.contains(selected)) select(list.getFirst());
+		page = 0;
+		if (picked != null && !list().contains(picked)) show(null);
+	}
+
+	/**
+	 * For the in-game tests: where to click, in GUI units. "tab:Combat" is a tab, a module's name is its
+	 * card (or its switch), and "setting:Name" is 80% of the way along that slider in the open panel.
+	 */
+	double[] where(String what, boolean onSwitch) {
+		if (what.startsWith("tab:")) {
+			for (Tab t : Tab.values()) {
+				if (t.title.equals(what.substring(4))) return new double[] {left() + 30, top() + HEAD + PAD + t.ordinal() * TAB + (TAB - 4) / 2.0};
+			}
+		}
+		if (what.startsWith("setting:")) {
+			List<Setting> all = settings();
+			for (int i = 0; i < all.size(); i++) {
+				if (all.get(i).name.equals(what.substring(8))) return new double[] {paneX() + 2.5 + (PANE - 5) * 0.8, settingY(i) + 18};
+			}
+		}
+		for (Slot s : layout()) {
+			if (s.heading() || !name(s.what()).equals(what)) continue;
+			double sy = gridTop() + s.y() - shown;
+			return onSwitch ? new double[] {switchX(s) + Look.SWITCH_W / 2, sy + s.h() / 2.0}
+					: new double[] {gridX() + s.x() + 30, sy + s.h() / 2.0};
+		}
+		return null;
+	}
+
+	Object picked() {
+		return picked;
 	}
 
 	/** Fades out first. */

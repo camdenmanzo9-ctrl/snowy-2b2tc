@@ -103,6 +103,17 @@ public final class GameTest implements FabricClientGameTest {
 					set("Trigger Bot", false);
 				}
 			}
+			reset();
+			cmd("execute at @s run summon zombie ~ ~ ~2 {NoAI:1b,Silent:1b,Health:8f}");
+			game.waitTicks(10);
+			game.runOnClient(mc -> {
+				mc.player.setYRot(0);
+				mc.player.setXRot(15);
+			});
+			set("Trigger Bot", true);
+			game.waitTicks(60);
+			result("Trigger Bot waits for a weapon in your hand", mc -> zombies(mc) == 1);
+			set("Trigger Bot", false);
 			for (boolean reach : new boolean[] {false, true}) {
 				reset();
 				cmd("give @s diamond_sword", "execute at @s run summon zombie ~ ~ ~4.1 {NoAI:1b,Silent:1b,Health:4f}");
@@ -289,30 +300,40 @@ public final class GameTest implements FabricClientGameTest {
 			game.waitTicks(25);
 			game.takeScreenshot("hud_" + scale);
 			game.setScreen(ClickGui::new);
-			game.waitTicks(3);
-			click(scale, 40, 34 + 10);
-			click(scale, 150, 34 + 3 * 18 + 9);
-			game.waitTicks(10);
+			game.waitTicks(20);
+			game.takeScreenshot("menu_" + scale);
+			String[] combat = game.computeOnClient(mc -> Client.MODULES.stream().filter(m -> m.category == Module.Category.COMBAT)
+					.map(m -> m.name).sorted().limit(2).toArray(String[]::new));
+			tap(scale, "tab:Combat", false);
+			game.waitTicks(12);
+			tap(scale, combat[1], false);
+			game.waitTicks(14);
 			game.takeScreenshot("combat_" + scale);
-			result("Clicking a name only selects it, scale " + scale, mc -> !find("Auto Trap").enabled() && !find("Bow Aimbot").enabled() && !find("Auto City").enabled());
-			click(scale, 94 + 1 + 8 + 440 - 94 - 152 - 17 - 12, 34 + 9);
-			result("Switch turns Anchor Aura on, scale " + scale, mc -> find("Anchor Aura").enabled());
-			click(scale, 94 + 1 + 8 + 440 - 94 - 152 - 17 - 12, 34 + 9);
-			result("Switch turns Anchor Aura off, scale " + scale, mc -> !find("Anchor Aura").enabled());
-			click(scale, 40, 34 + 23 + 10);
+			result("Clicking a card opens its settings, scale " + scale,
+					mc -> mc.screen instanceof ClickGui gui && gui.picked() == find(combat[1]) && !find(combat[1]).enabled());
+			tap(scale, combat[0], true);
+			result("Switch turns " + combat[0] + " on, scale " + scale, mc -> find(combat[0]).enabled());
+			tap(scale, combat[0], true);
+			result("Switch turns " + combat[0] + " off, scale " + scale, mc -> !find(combat[0]).enabled());
+			tap(scale, "tab:Player", false);
 			game.waitTicks(10);
 			game.getInput().scroll(-1);
 			game.waitTicks(10);
 			game.takeScreenshot("player_" + scale);
 			game.getInput().typeChars("elytra");
 			game.waitTicks(10);
+			tap(scale, "Elytra Fly", false);
+			game.waitTicks(14);
 			game.takeScreenshot("search_" + scale);
-			double before = find("Elytra Fly").settings.get(1).get();
-			click(scale, 440 - 152 + 12 + 100, 32 + 30 + 8 + 18 + 18);
+			String slider = game.computeOnClient(mc -> find("Elytra Fly").settings.stream()
+					.filter(x -> !x.isSwitch() && !x.isChoice() && !x.isColor()).findFirst().orElseThrow().name);
+			double before = game.computeOnClient(mc -> find("Elytra Fly").settings.stream().filter(x -> x.name.equals(slider)).findFirst().orElseThrow().get());
+			tap(scale, "setting:" + slider, false);
 			game.waitTicks(3);
-			result("Slider moves, scale " + scale, mc -> find("Elytra Fly").settings.get(1).get() != before || scale != 3);
-			click(scale, 40, 34 + 46 + 10);
-			game.waitTicks(10);
+			result("Slider moves, scale " + scale,
+					mc -> find("Elytra Fly").settings.stream().filter(x -> x.name.equals(slider)).findFirst().orElseThrow().get() != before);
+			tap(scale, "tab:Render", false);
+			game.waitTicks(14);
 			game.takeScreenshot("render_" + scale);
 			game.runOnClient(mc -> mc.screen.onClose());
 			game.waitTicks(10);
@@ -353,6 +374,19 @@ public final class GameTest implements FabricClientGameTest {
 	}
 
 	/** Clicks a spot measured from the menu window's corner. */
+	/** Clicks something in the menu by its name. See ClickGui.where. */
+	void tap(int scale, String what, boolean onSwitch) {
+		double[] at = game.computeOnClient(mc -> mc.screen instanceof ClickGui gui ? gui.where(what, onSwitch) : null);
+		if (at == null) {
+			System.out.println("SNOWY SAY couldn't find " + what + " in the menu");
+			return;
+		}
+		game.getInput().setCursorPos(at[0] * scale, at[1] * scale);
+		game.waitTick();
+		game.getInput().pressMouse(0);
+		game.waitTick();
+	}
+
 	void click(int scale, double x, double y) {
 		double[] at = game.computeOnClient(mc -> new double[] {(mc.getWindow().getGuiScaledWidth() - 440) / 2 + x, (mc.getWindow().getGuiScaledHeight() - 244) / 2 + y});
 		game.getInput().setCursorPos(at[0] * scale, at[1] * scale);

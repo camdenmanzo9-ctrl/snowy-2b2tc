@@ -200,17 +200,19 @@ final class VisualTests {
 			t.set("Crosshair", true);
 			t.game.waitTicks(2);
 			t.game.setScreen(ClickGui::new);
-			t.game.waitTicks(5);
-			t.click(3, 40, 34 + 69 + 10);
+			t.game.waitTicks(20);
+			t.tap(3, "tab:Visuals", false);
+			t.game.waitTicks(14);
 			shot("menu");
 			String[] names = t.game.computeOnClient(mc -> Client.MODULES.stream().filter(m -> m.category == Module.Category.VISUALS).map(m -> m.name).sorted().toArray(String[]::new));
-			for (int i = 0; i < names.length && i < 11; i++) {
-				t.click(3, 130, 34 + i * 18 + 9);
-				t.game.waitTicks(8);
-				t.game.takeScreenshot("vis_menu_" + names[i].replace(' ', '_'));
+			for (String name : names) {
+				t.tap(3, name, false);
+				t.game.waitTicks(14);
+				t.game.takeScreenshot("vis_menu_" + name.replace(' ', '_'));
 			}
-			t.click(3, 130, 34 + 18 + 9); // Crosshair
-			t.game.waitTicks(8);
+			t.tap(3, "Crosshair", false);
+			t.game.waitTicks(10);
+			t.game.getInput().setCursorPos(t.game.computeOnClient(mc -> mc.getWindow().getScreenWidth() / 2.0 + 260), 500);
 			t.game.getInput().scroll(-5);
 			t.game.waitTicks(12);
 			t.game.takeScreenshot("vis_menu_scrolled");
